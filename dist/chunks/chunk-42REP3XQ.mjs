@@ -1797,7 +1797,7 @@ var GITLAB_COMPONENT_RELEASE = {
   project: "plotwork/plotwork-component",
   /** The component's name: its template is `templates/<name>.yml`. */
   component: "plotwork",
-  version: "0.1.4",
+  version: "0.1.5",
   published: true
 };
 var GITLAB_COMPONENT_PATH = `gitlab.com/${GITLAB_COMPONENT_RELEASE.project}/${GITLAB_COMPONENT_RELEASE.component}`;
@@ -1847,7 +1847,7 @@ var KEY_VARIABLE = STYLE_RULES.env.access;
 // ../../packages/diagrams/src/constants/mcp-release.ts
 var MCP_RELEASE = {
   packageName: "@buun_group/plotwork-mcp",
-  version: "0.12.0"
+  version: "0.13.1"
 };
 function mcpPackagePin(release = MCP_RELEASE) {
   return `${release.packageName}@${release.version}`;
