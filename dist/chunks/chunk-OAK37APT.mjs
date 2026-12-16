@@ -613,7 +613,7 @@ var LINE_OPTION_SPECS = [
 ];
 
 // ../../packages/diagrams/src/constants/spacing.ts
-var SPACING_VALUES = ["compact", "normal", "roomy"];
+var SPACING_VALUES = ["dense", "compact", "normal", "roomy"];
 var DEFAULT_SPACING = "normal";
 
 // ../../packages/diagrams/src/constants/flow-look.ts
@@ -630,12 +630,13 @@ var STYLE_PART_VALUES = {
   edges: { values: EDGE_SHAPES, fallback: "orthogonal" }
 };
 var ALIGN_LIMIT = 12;
+var MOVE_LIMIT = 4e3;
 var FLOW_LOOK_SPECS = [
   {
     key: "spacing",
     scope: "header",
     values: SPACING_VALUES.join(", "),
-    meaning: "How far apart the boxes and layers sit: compact for a dense page, roomy for a slide, normal by default. Text and padding stay the same.",
+    meaning: "How far apart the boxes and layers sit: compact for a full page, roomy for a slide, normal by default; text and padding stay the same. dense also draws smaller boxes and group frames, for a picture that must fit a page of a document.",
     example: 'flow "Platform" spacing=roomy'
   },
   {
@@ -672,6 +673,20 @@ var FLOW_LOOK_SPECS = [
     values: "on, off",
     meaning: "Marks the line as part of the main path: drawn heavier, kept as straight as layout can, and named in the legend.",
     example: 'web -> api : "places order" main=on'
+  },
+  {
+    key: "move",
+    scope: "part",
+    values: `two numbers of px, right then down, up to ${MOVE_LIMIT} either way`,
+    meaning: "Carries the part from where layout put it: a node with the lines that reach it, a group with everything inside, an edge by its bends while its ends stay on their boxes. A minus goes left or up. For a last adjustment by hand; a box moved onto another is warning W210.",
+    example: 'node cache cache "Sessions" move=40,-20'
+  },
+  {
+    key: "legendmove",
+    scope: "header",
+    values: `two numbers of px, right then down, up to ${MOVE_LIMIT} either way`,
+    meaning: "Carries the legend from where layout put it and gives back the room it left. It stops at the top and left margins.",
+    example: 'flow "Platform" legendmove=-320,-180'
   },
   {
     key: "align",
@@ -5401,6 +5416,7 @@ var DIAGNOSTIC_CODES = {
   // An `align` whose nodes sit in different groups (or one in a group and one outside): a group's frame takes layers of its own, so
   // layout may not manage one rank for them. The diagram draws; the hint says to move them into one group.
   alignAcrossGroups: "W209",
+  movedOver: "W210",
   // Style suggestions. W5xx says how a valid diagram would look more finished; like W204 and W205 it is a suggestion, not a problem
   // (`isStyleHint`), so a check that fails on warnings passes it.
   suggestLineRole: "W500",
@@ -14681,8 +14697,8 @@ var $ZodXor = /* @__PURE__ */ $constructor("$ZodXor", (inst, def) => {
     });
   };
 });
-function getDiscriminatedOption(union2, value) {
-  const internals = union2._zod;
+function getDiscriminatedOption(union3, value) {
+  const internals = union3._zod;
   let map3 = internals.bag.optionsMap;
   if (!map3) {
     map3 = discriminatorMap(internals.def);
@@ -26724,12 +26740,12 @@ function foldIntersection(json2) {
   if (!unions.length) {
     folded = foldObjects(allOf);
   } else {
-    const union2 = unions[0];
-    const keyword = UNION_KEYS.find((k) => Array.isArray(union2[k]));
-    if (Object.keys(union2).length !== 1)
+    const union3 = unions[0];
+    const keyword = UNION_KEYS.find((k) => Array.isArray(union3[k]));
+    if (Object.keys(union3).length !== 1)
       return;
-    const rest = allOf.filter((m) => m !== union2);
-    const branches = union2[keyword].map((branch) => foldObjects([...rest, branch]));
+    const rest = allOf.filter((m) => m !== union3);
+    const branches = union3[keyword].map((branch) => foldObjects([...rest, branch]));
     if (branches.some((b) => !b))
       return;
     folded = { [keyword]: branches };
@@ -31138,6 +31154,25 @@ var NODE_METRICS = {
   pillIconGap: 8,
   pillRadius: 999
 };
+var DENSE_NODE_METRICS = {
+  ...NODE_METRICS,
+  minWidth: 72,
+  maxWidth: 208,
+  minHeight: 36,
+  paddingX: 12,
+  paddingY: 9,
+  radius: 8,
+  chipSize: 22,
+  chipInset: 10,
+  chipRadius: 6,
+  iconSize: 14,
+  chipGap: 7,
+  stackTop: 6,
+  pillPaddingX: 14,
+  pillHeight: 28,
+  pillMinWidth: 64,
+  pillIconGap: 6
+};
 var EDGE_METRICS = {
   strokeWidth: 1.5,
   /** A line of the main path (`main=on`): heavier, so the eye follows it first; its arrowhead is drawn in the same weight. */
@@ -31299,10 +31334,18 @@ var CANVAS_METRICS = {
   /** Width in px that fits a Markdown column without scaling text below readable size. */
   targetWidth: 880
 };
+var FRAME_ROOM = { groupPaddingSide: GROUP_METRICS.paddingSide, groupPaddingBottom: GROUP_METRICS.paddingBottom, groupTabGap: GROUP_METRICS.tabGap };
 var FLOW_SPACING = {
-  compact: { nodeSpacing: 16, layerSpacing: 48, edgeNodeSpacing: 16, groupNodeSpacing: 12 },
-  normal: { nodeSpacing: CANVAS_METRICS.nodeSpacing, layerSpacing: CANVAS_METRICS.layerSpacing, edgeNodeSpacing: CANVAS_METRICS.edgeNodeSpacing, groupNodeSpacing: null },
-  roomy: { nodeSpacing: 48, layerSpacing: 96, edgeNodeSpacing: 28, groupNodeSpacing: 40 }
+  dense: { nodeSpacing: 10, layerSpacing: 40, edgeNodeSpacing: 10, groupNodeSpacing: 10, groupPaddingSide: 10, groupPaddingBottom: 10, groupTabGap: 6 },
+  compact: { nodeSpacing: 16, layerSpacing: 48, edgeNodeSpacing: 16, groupNodeSpacing: 12, ...FRAME_ROOM },
+  normal: { nodeSpacing: CANVAS_METRICS.nodeSpacing, layerSpacing: CANVAS_METRICS.layerSpacing, edgeNodeSpacing: CANVAS_METRICS.edgeNodeSpacing, groupNodeSpacing: null, ...FRAME_ROOM },
+  roomy: { nodeSpacing: 48, layerSpacing: 96, edgeNodeSpacing: 28, groupNodeSpacing: 40, ...FRAME_ROOM }
+};
+var FLOW_NODE_METRICS = {
+  dense: DENSE_NODE_METRICS,
+  compact: NODE_METRICS,
+  normal: NODE_METRICS,
+  roomy: NODE_METRICS
 };
 
 // ../../packages/diagrams/src/theme/group-colors.ts
@@ -32440,7 +32483,7 @@ function placeLabels(routes, labels2, obstacles, canvas) {
     let best = null;
     points.slice(1).forEach((to, at3) => {
       const from = points[at3];
-      const isLevel2 = Math.abs(from.y - to.y) < 0.01;
+      const isLevel3 = Math.abs(from.y - to.y) < 0.01;
       const length = Math.abs(from.x - to.x) + Math.abs(from.y - to.y);
       const [lead, tail] = [at3 === 0 ? 4 : 10, at3 === points.length - 2 ? 16 : 10];
       const steps = 8;
@@ -32450,7 +32493,7 @@ function placeLabels(routes, labels2, obstacles, canvas) {
         const center = { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share };
         const rect = { x: Math.round(center.x - width / 2), y: Math.round(center.y - height / 2), width, height };
         const outside2 = rect.x < canvas.x || rect.y < canvas.y || rect.x + rect.width > canvas.x + canvas.width || rect.y + rect.height > canvas.y + canvas.height;
-        const cost = obstacles.filter((box) => overlaps(rect, box)).length * 1e3 + (outside2 ? 1e3 : 0) + placed.filter((other) => overlaps(rect, other)).length * 60 + lines.filter((line5) => line5.route !== route && overlaps(rect, line5.box)).length * 3 + (isLevel2 ? 0 : 4) + Math.abs(share - 0.5) * 2 - Math.min(length, 400) * 5e-3;
+        const cost = obstacles.filter((box) => overlaps(rect, box)).length * 1e3 + (outside2 ? 1e3 : 0) + placed.filter((other) => overlaps(rect, other)).length * 60 + lines.filter((line5) => line5.route !== route && overlaps(rect, line5.box)).length * 3 + (isLevel3 ? 0 : 4) + Math.abs(share - 0.5) * 2 - Math.min(length, 400) * 5e-3;
         if (best === null || cost < best.cost) best = { rect, cost };
       }
     });
@@ -35562,9 +35605,9 @@ var Writer = class {
   length = 0;
   room(more) {
     if (this.length + more <= this.bytes.length) return;
-    const grown4 = new Uint8Array(Math.max(this.bytes.length * 2, this.length + more));
-    grown4.set(this.bytes.subarray(0, this.length));
-    this.bytes = grown4;
+    const grown5 = new Uint8Array(Math.max(this.bytes.length * 2, this.length + more));
+    grown5.set(this.bytes.subarray(0, this.length));
+    this.bytes = grown5;
   }
   u16(value) {
     this.room(2);
@@ -37537,6 +37580,9 @@ function snapScene(scene) {
 function flowSpacing(diagram) {
   return FLOW_SPACING[diagram.spacing ?? "normal"];
 }
+function flowNodeMetrics(diagram) {
+  return FLOW_NODE_METRICS[diagram.spacing ?? "normal"];
+}
 
 // ../../packages/diagrams/src/layout/flow/large-diagram.ts
 var LARGE_DIAGRAM_NODES = 100;
@@ -37557,41 +37603,41 @@ function isTooWideSideways(diagram, boxes2) {
 }
 
 // ../../packages/diagrams/src/layout/flow/size-node.ts
-var stackWidth = (count3) => count3 === 0 ? 0 : count3 * NODE_METRICS.stackMarkSize + (count3 - 1) * NODE_METRICS.stackGap;
-var stackHeight = (count3) => count3 === 0 ? 0 : NODE_METRICS.stackTop + NODE_METRICS.stackMarkSize;
+var stackWidth = (count3, m = NODE_METRICS) => count3 === 0 ? 0 : count3 * m.stackMarkSize + (count3 - 1) * m.stackGap;
+var stackHeight = (count3, m = NODE_METRICS) => count3 === 0 ? 0 : m.stackTop + m.stackMarkSize;
 var widest3 = (lines, role) => lines.reduce((max, line5) => Math.max(max, measureRole(line5, role)), 0);
-function sizeCard(node3) {
-  const textLeft = node3.icon === null ? NODE_METRICS.paddingX : NODE_METRICS.chipInset + NODE_METRICS.chipSize + NODE_METRICS.chipGap;
-  const preferred = NODE_METRICS.maxWidth - textLeft - NODE_METRICS.paddingX;
-  const hard = NODE_METRICS.hardMaxWidth - textLeft - NODE_METRICS.paddingX;
-  const label = fitText(node3.label, "label", preferred, hard, NODE_METRICS.maxLabelLines);
-  const sub = node3.sub === null ? { lines: [], isShortened: false } : fitText(node3.sub, "sub", preferred, hard, NODE_METRICS.maxLabelLines);
-  const textWidth3 = Math.max(widest3(label.lines, "label"), widest3(sub.lines, "sub"), stackWidth(node3.stack.length));
-  const textHeight3 = label.lines.length * TYPE_ROLES.label.lineHeight + (sub.lines.length > 0 ? NODE_METRICS.subGap + sub.lines.length * TYPE_ROLES.sub.lineHeight : 0) + stackHeight(node3.stack.length);
+function sizeCard(node3, m) {
+  const textLeft = node3.icon === null ? m.paddingX : m.chipInset + m.chipSize + m.chipGap;
+  const preferred = m.maxWidth - textLeft - m.paddingX;
+  const hard = m.hardMaxWidth - textLeft - m.paddingX;
+  const label = fitText(node3.label, "label", preferred, hard, m.maxLabelLines);
+  const sub = node3.sub === null ? { lines: [], isShortened: false } : fitText(node3.sub, "sub", preferred, hard, m.maxLabelLines);
+  const textWidth3 = Math.max(widest3(label.lines, "label"), widest3(sub.lines, "sub"), stackWidth(node3.stack.length, m));
+  const textHeight3 = label.lines.length * TYPE_ROLES.label.lineHeight + (sub.lines.length > 0 ? m.subGap + sub.lines.length * TYPE_ROLES.sub.lineHeight : 0) + stackHeight(node3.stack.length, m);
   return {
-    width: Math.ceil(Math.max(NODE_METRICS.minWidth, textLeft + textWidth3 + NODE_METRICS.paddingX)),
-    height: Math.ceil(Math.max(NODE_METRICS.minHeight, NODE_METRICS.paddingY * 2 + textHeight3)),
+    width: Math.ceil(Math.max(m.minWidth, textLeft + textWidth3 + m.paddingX)),
+    height: Math.ceil(Math.max(m.minHeight, m.paddingY * 2 + textHeight3)),
     labelLines: label.lines,
     subLines: sub.lines,
     isShortened: label.isShortened || sub.isShortened
   };
 }
-function sizePill(node3) {
-  const iconWidth = node3.icon === null ? 0 : NODE_METRICS.iconSize + NODE_METRICS.pillIconGap;
-  const chrome = NODE_METRICS.pillPaddingX * 2 + iconWidth;
-  const label = fitText(node3.label, "label", NODE_METRICS.hardMaxWidth - chrome, NODE_METRICS.hardMaxWidth - chrome, 1);
+function sizePill(node3, m) {
+  const iconWidth = node3.icon === null ? 0 : m.iconSize + m.pillIconGap;
+  const chrome = m.pillPaddingX * 2 + iconWidth;
+  const label = fitText(node3.label, "label", m.hardMaxWidth - chrome, m.hardMaxWidth - chrome, 1);
   return {
-    width: Math.ceil(Math.max(NODE_METRICS.pillMinWidth, widest3(label.lines, "label") + chrome)),
-    height: NODE_METRICS.pillHeight,
+    width: Math.ceil(Math.max(m.pillMinWidth, widest3(label.lines, "label") + chrome)),
+    height: m.pillHeight,
     labelLines: label.lines,
     subLines: [],
     isShortened: label.isShortened
   };
 }
-function sizeNode(node3) {
+function sizeNode(node3, metrics = NODE_METRICS) {
   const shape = FLOW_NODE_TYPE_DEFAULTS[node3.type].shape;
-  if (shape === "pill") return sizePill(node3);
-  return sizeCard(node3);
+  if (shape === "pill") return sizePill(node3, metrics);
+  return sizeCard(node3, metrics);
 }
 
 // ../../packages/diagrams/src/layout/flow/size-group.ts
@@ -37614,8 +37660,8 @@ function sizeGroupTab(group2) {
 function minGroupWidth(tab) {
   return tab.width + GROUP_METRICS.radius;
 }
-function groupPaddingTop(tab) {
-  return tab.height + GROUP_METRICS.tabGap;
+function groupPaddingTop(tab, gap = GROUP_METRICS.tabGap) {
+  return tab.height + gap;
 }
 
 // ../../packages/diagrams/src/layout/flow/overlays.ts
@@ -37679,13 +37725,14 @@ function parentsOf(diagram) {
 function sceneOf(shapes2, input2) {
   const { diagram, direction, level: level2 } = input2;
   const parents = parentsOf(diagram);
+  const spacing = flowSpacing(diagram);
   const fixed = /* @__PURE__ */ new Set([...diagram.edges.filter((edge) => level2.has(edge.id)).flatMap((edge) => [edge.from, edge.to]), ...splitOverlays(diagram).spanning.flatMap((overlay) => overlay.members)]);
   const contents = new Map([...diagram.groups, ...diagram.overlays].map((frame2) => [frame2.id, frame2]));
   const frame = (id, rect, tab, isOverlay) => {
     const content = contents.get(id);
-    const top = content === void 0 ? 0 : groupPaddingTop(sizeGroupTab(content));
-    const side = isOverlay ? GROUP_METRICS.overlayPaddingSide : GROUP_METRICS.paddingSide;
-    const bottom = isOverlay ? GROUP_METRICS.overlayPaddingBottom : GROUP_METRICS.paddingBottom;
+    const top = content === void 0 ? 0 : groupPaddingTop(sizeGroupTab(content), isOverlay ? void 0 : spacing.groupTabGap);
+    const side = isOverlay ? GROUP_METRICS.overlayPaddingSide : spacing.groupPaddingSide;
+    const bottom = isOverlay ? GROUP_METRICS.overlayPaddingBottom : spacing.groupPaddingBottom;
     return { id, rect, tab, parent: parents.get(id) ?? null, padding: { top, side, bottom }, isFixed: fixed.has(id) };
   };
   const nodes = new Map(shapes2.nodes.map((node3) => [node3.id, { id: node3.id, rect: node3.rect, parent: parents.get(node3.id) ?? null, isFixed: fixed.has(node3.id) }]));
@@ -37835,11 +37882,10 @@ function nestedOptions(isOrdered) {
     ...isOrdered ? { "elk.layered.considerModelOrder.strategy": "PREFER_EDGES" } : {}
   };
 }
-var GROUP_PADDING = { side: GROUP_METRICS.paddingSide, bottom: GROUP_METRICS.paddingBottom };
 var OVERLAY_PADDING = { side: GROUP_METRICS.overlayPaddingSide, bottom: GROUP_METRICS.overlayPaddingBottom };
 function frameNode(id, content, direction, padding, isOrdered, spacing) {
   const tab = sizeGroupTab(content);
-  const paddingTop = groupPaddingTop(tab);
+  const paddingTop = groupPaddingTop(tab, padding === OVERLAY_PADDING ? void 0 : spacing.groupTabGap);
   const minWidth = minGroupWidth(tab);
   const minHeight = paddingTop + padding.bottom;
   const isTurned = direction === "down" || direction === "up";
@@ -37889,7 +37935,7 @@ function edgesInOrder(diagram, order) {
 function buildElkGraph(diagram, boxes2, direction, isOrdered = true, levelEdges = /* @__PURE__ */ new Set(), edgeOrder = []) {
   const spacing = flowSpacing(diagram);
   const root = { id: "root", children: [], edges: [], layoutOptions: rootOptions(direction, isLargeDiagram(diagram), spacing, diagram) };
-  const groupNodes = new Map(diagram.groups.map((group2) => [group2.id, frameNode(group2.id, group2, direction, GROUP_PADDING, isOrdered, spacing)]));
+  const groupNodes = new Map(diagram.groups.map((group2) => [group2.id, frameNode(group2.id, group2, direction, { side: spacing.groupPaddingSide, bottom: spacing.groupPaddingBottom }, isOrdered, spacing)]));
   const { contained } = splitOverlays(diagram);
   const overlayNodes = new Map(contained.map((overlay) => [overlay.id, frameNode(overlay.id, overlay, direction, OVERLAY_PADDING, isOrdered, spacing)]));
   const overlayOfMember = new Map(contained.flatMap((overlay) => overlay.members.map((member) => [member, overlay.id])));
@@ -42954,30 +43000,239 @@ function routeLevelEdge(edge, routing) {
   return { id, points, label: { text: edge.label ?? "", rect: { x: centre2.x - width / 2, y: centre2.y - height / 2, width, height } } };
 }
 
+// ../../packages/diagrams/src/layout/flow/moves.ts
+var NONE2 = { dx: 0, dy: 0 };
+var SAME_LINE4 = 0.5;
+var LEAST_RUN = 12;
+var BOW_RUN = 16;
+var plus = (a, b) => ({ dx: a.dx + b.dx, dy: a.dy + b.dy });
+var isNone = (move3) => move3.dx === 0 && move3.dy === 0;
+var movePoint = (point, by) => ({ x: point.x + by.dx, y: point.y + by.dy });
+var moveRect = (rect, by) => ({ ...rect, x: rect.x + by.dx, y: rect.y + by.dy });
+var moveTab2 = (tab, by) => ({ ...tab, rect: moveRect(tab.rect, by) });
+function hasMoves(diagram) {
+  return diagram.legendMove !== void 0 || diagram.nodes.some((node3) => node3.move !== void 0) || diagram.groups.some((group2) => group2.move !== void 0) || diagram.edges.some((edge) => edge.move !== void 0);
+}
+function groupMoves(diagram) {
+  const byId = new Map(diagram.groups.map((group2) => [group2.id, group2]));
+  const moves = /* @__PURE__ */ new Map();
+  const moveOf = (id, seen) => {
+    const known3 = moves.get(id);
+    if (known3 !== void 0) return known3;
+    const group2 = byId.get(id);
+    if (group2 === void 0 || seen.has(id)) return NONE2;
+    const outer = group2.parent === null ? NONE2 : moveOf(group2.parent, /* @__PURE__ */ new Set([...seen, id]));
+    const total = plus(group2.move ?? NONE2, outer);
+    moves.set(id, total);
+    return total;
+  };
+  for (const group2 of diagram.groups) moveOf(group2.id, /* @__PURE__ */ new Set());
+  return moves;
+}
+function union2(a, b) {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
+}
+function grown(frame, held2, room) {
+  if (held2.length === 0) return frame;
+  const left = Math.min(...held2.map((rect2) => rect2.x)) - room.side;
+  const top = Math.min(...held2.map((rect2) => rect2.y)) - room.top;
+  const right = Math.max(...held2.map((rect2) => rect2.x + rect2.width)) + room.side;
+  const bottom = Math.max(...held2.map((rect2) => rect2.y + rect2.height)) + room.bottom;
+  const rect = union2(frame.rect, { x: left, y: top, width: right - left, height: bottom - top });
+  return { ...frame, rect, tab: moveTab2(frame.tab, { dx: rect.x - frame.rect.x, dy: rect.y - frame.rect.y }) };
+}
+function distanceTo(at3, a, b) {
+  const x = Math.min(Math.max(at3.x, Math.min(a.x, b.x)), Math.max(a.x, b.x));
+  const y = Math.min(Math.max(at3.y, Math.min(a.y, b.y)), Math.max(a.y, b.y));
+  return Math.hypot(at3.x - x, at3.y - y);
+}
+function labelOn(points, label) {
+  if (label === null) return null;
+  const centre2 = { x: label.rect.x + label.rect.width / 2, y: label.rect.y + label.rect.height / 2 };
+  const isOnLine = points.some((point, index2) => index2 > 0 && distanceTo(centre2, points[index2 - 1], point) <= 1);
+  if (isOnLine) return label;
+  const middle2 = middleOf(points);
+  return { ...label, rect: { ...label.rect, x: Math.round(middle2.x - label.rect.width / 2), y: Math.round(middle2.y - label.rect.height / 2) } };
+}
+var isLevel2 = (a, b) => Math.abs(a.y - b.y) <= SAME_LINE4;
+function freshRoute(from, to) {
+  const gapAcross = Math.max(to.x - (from.x + from.width), from.x - (to.x + to.width));
+  const gapDown = Math.max(to.y - (from.y + from.height), from.y - (to.y + to.height));
+  return pathBetween(from, to, gapAcross >= gapDown ? "down" : "right");
+}
+function keepsRun(before, after) {
+  const was = isLevel2(before[0], before[1]) ? before[1].x - before[0].x : before[1].y - before[0].y;
+  const is = isLevel2(before[0], before[1]) ? after[1].x - after[0].x : after[1].y - after[0].y;
+  return Math.sign(was) === Math.sign(is) && Math.abs(is) >= LEAST_RUN;
+}
+function stretched(points, fromBy, toBy) {
+  const last = points.length - 1;
+  const start2 = movePoint(points[0], fromBy);
+  const end = movePoint(points[last], toBy);
+  if (points.length === 2) {
+    const wasLevel = isLevel2(points[0], points[1]);
+    if (wasLevel ? Math.abs(start2.y - end.y) <= SAME_LINE4 : Math.abs(start2.x - end.x) <= SAME_LINE4) return keepsRun([points[0], points[1]], [start2, end]) ? [start2, end] : null;
+    const middle2 = wasLevel ? (start2.x + end.x) / 2 : (start2.y + end.y) / 2;
+    const route = wasLevel ? [start2, { x: middle2, y: start2.y }, { x: middle2, y: end.y }, end] : [start2, { x: start2.x, y: middle2 }, { x: end.x, y: middle2 }, end];
+    return keepsRun([points[0], points[1]], [start2, route[1]]) && keepsRun([points[0], points[1]], [route[2], end]) ? route : null;
+  }
+  const moved6 = points.map((point) => ({ ...point }));
+  moved6[0] = start2;
+  moved6[last] = end;
+  const second = moved6[1];
+  moved6[1] = isLevel2(points[0], points[1]) ? { x: second.x, y: start2.y } : { x: start2.x, y: second.y };
+  const beforeLast = moved6[last - 1];
+  moved6[last - 1] = isLevel2(points[last - 1], points[last]) ? { x: beforeLast.x, y: end.y } : { x: end.x, y: beforeLast.y };
+  const leaves = keepsRun([points[0], points[1]], [start2, moved6[1]]);
+  const arrives = keepsRun([points[last - 1], points[last]], [moved6[last - 1], end]);
+  return leaves && arrives && isOrthogonal(moved6) ? moved6 : null;
+}
+function follow(route, fromBy, toBy, from, to) {
+  if (isNone(fromBy) && isNone(toBy)) return route;
+  if (fromBy.dx === toBy.dx && fromBy.dy === toBy.dy) {
+    return { ...route, points: route.points.map((point) => movePoint(point, fromBy)), label: route.label === null ? null : { ...route.label, rect: moveRect(route.label.rect, fromBy) } };
+  }
+  if (route.points.length < 2) return route;
+  if (!isOrthogonal(route.points)) {
+    const last = route.points.length - 1;
+    const points2 = route.points.map((point, index2) => index2 === 0 ? movePoint(point, fromBy) : index2 === last ? movePoint(point, toBy) : point);
+    return { ...route, points: points2, label: labelOn(points2, route.label) };
+  }
+  const points = simplifyRoute(stretched(route.points, fromBy, toBy) ?? (from === void 0 || to === void 0 ? route.points : freshRoute(from, to)));
+  return { ...route, points, label: labelOn(points, route.label) };
+}
+function bendShifts(points, by) {
+  const last = points.length - 1;
+  return points.map((_, index2) => {
+    if (index2 === 0 || index2 === last) return NONE2;
+    let shift2 = by;
+    if (index2 === 1) shift2 = isLevel2(points[0], points[1]) ? { dx: shift2.dx, dy: 0 } : { dx: 0, dy: shift2.dy };
+    if (index2 === last - 1) shift2 = isLevel2(points[last - 1], points[last]) ? { dx: shift2.dx, dy: 0 } : { dx: 0, dy: shift2.dy };
+    return shift2;
+  });
+}
+function bowed(a, b, by) {
+  const level2 = isLevel2(a, b);
+  const aside = level2 ? by.dy : by.dx;
+  if (aside === 0) return [a, b];
+  const length = level2 ? b.x - a.x : b.y - a.y;
+  const run3 = Math.sign(length) * Math.min(BOW_RUN, Math.abs(length) / 4);
+  return level2 ? [a, { x: a.x + run3, y: a.y }, { x: a.x + run3, y: a.y + aside }, { x: b.x - run3, y: a.y + aside }, { x: b.x - run3, y: b.y }, b] : [a, { x: a.x, y: a.y + run3 }, { x: a.x + aside, y: a.y + run3 }, { x: a.x + aside, y: b.y - run3 }, { x: b.x, y: b.y - run3 }, b];
+}
+function bent(route, by) {
+  const { points } = route;
+  if (points.length < 2) return route;
+  const moveLabel2 = (shift2) => route.label === null ? null : { ...route.label, rect: moveRect(route.label.rect, shift2) };
+  if (points.length === 2) {
+    const [a, b] = points;
+    if (!isOrthogonal(points)) {
+      const middle2 = movePoint({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, by);
+      return { ...route, points: [a, middle2, b], label: moveLabel2(by) };
+    }
+    const bow = bowed(a, b, by);
+    return { ...route, points: bow, label: bow.length === 2 ? route.label : moveLabel2(isLevel2(a, b) ? { dx: 0, dy: by.dy } : { dx: by.dx, dy: 0 }) };
+  }
+  const shifts = isOrthogonal(points) ? bendShifts(points, by) : points.map((_, index2) => index2 === 0 || index2 === points.length - 1 ? NONE2 : by);
+  const moved6 = points.map((point, index2) => movePoint(point, shifts[index2] ?? NONE2));
+  if (route.label === null) return { ...route, points: simplifyRoute(moved6) };
+  const centre2 = { x: route.label.rect.x + route.label.rect.width / 2, y: route.label.rect.y + route.label.rect.height / 2 };
+  let nearest = 0;
+  for (let index2 = 1; index2 + 1 < points.length; index2 += 1) {
+    if (distanceTo(centre2, points[index2], points[index2 + 1]) < distanceTo(centre2, points[nearest], points[nearest + 1])) nearest = index2;
+  }
+  const [first, second] = [shifts[nearest] ?? NONE2, shifts[nearest + 1] ?? NONE2];
+  return { ...route, points: simplifyRoute(moved6), label: moveLabel2({ dx: Math.round((first.dx + second.dx) / 2), dy: Math.round((first.dy + second.dy) / 2) }) };
+}
+function applyMoves(diagram, placed) {
+  const ofGroup = groupMoves(diagram);
+  const groupMove = (id) => id === null ? NONE2 : ofGroup.get(id) ?? NONE2;
+  const nodeMove = new Map(diagram.nodes.map((node3) => [node3.id, plus(node3.move ?? NONE2, groupMove(node3.group))]));
+  const parentOf4 = new Map([...diagram.nodes.map((node3) => [node3.id, node3.group]), ...diagram.groups.map((group2) => [group2.id, group2.parent])]);
+  const spacing = flowSpacing(diagram);
+  const nodes = placed.nodes.map((node3) => ({ ...node3, rect: moveRect(node3.rect, nodeMove.get(node3.id) ?? NONE2) }));
+  const nodeRect = new Map(nodes.map((node3) => [node3.id, node3.rect]));
+  const groupRect = /* @__PURE__ */ new Map();
+  const groups = [...placed.groups].sort((a, b) => b.depth - a.depth).map((group2) => {
+    const carried2 = { ...group2, rect: moveRect(group2.rect, groupMove(group2.id)), tab: moveTab2(group2.tab, groupMove(group2.id)) };
+    const held2 = [...parentOf4].filter(([, parent]) => parent === group2.id).flatMap(([id]) => nodeRect.get(id) ?? groupRect.get(id) ?? []);
+    const frame = grown(carried2, held2, { top: group2.tab.rect.height + spacing.groupTabGap, side: spacing.groupPaddingSide, bottom: spacing.groupPaddingBottom });
+    groupRect.set(group2.id, frame.rect);
+    return frame;
+  }).sort((a, b) => placed.groups.findIndex((group2) => group2.id === a.id) - placed.groups.findIndex((group2) => group2.id === b.id));
+  const members2 = new Map(splitOverlays(diagram).contained.map((overlay) => [overlay.id, overlay.members]));
+  const overlays = placed.overlays.map((overlay) => {
+    const inside = members2.get(overlay.id) ?? [];
+    const container = inside[0] === void 0 ? null : parentOf4.get(inside[0]) ?? null;
+    const carried2 = { ...overlay, rect: moveRect(overlay.rect, groupMove(container)), tab: moveTab2(overlay.tab, groupMove(container)) };
+    const held2 = inside.flatMap((id) => nodeRect.get(id) ?? groupRect.get(id) ?? []);
+    return grown(carried2, held2, { top: overlay.tab.rect.height + GROUP_METRICS.overlayTabGap, side: GROUP_METRICS.overlayPaddingSide, bottom: GROUP_METRICS.overlayPaddingBottom });
+  });
+  const routes = placed.routes.map((route) => {
+    const edge = diagram.edges[Number(route.id.slice(1))];
+    if (edge === void 0) return route;
+    const followed = follow(route, nodeMove.get(edge.from) ?? NONE2, nodeMove.get(edge.to) ?? NONE2, nodeRect.get(edge.from), nodeRect.get(edge.to));
+    return edge.move === void 0 ? followed : bent(followed, edge.move);
+  });
+  return { nodes, groups, overlays, routes };
+}
+function findMovedOver(diagram, nodes) {
+  const ofGroup = groupMoves(diagram);
+  const moveOf = new Map(diagram.nodes.map((node3) => [node3.id, plus(node3.move ?? NONE2, node3.group === null ? NONE2 : ofGroup.get(node3.group) ?? NONE2)]));
+  const meets3 = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const found = [];
+  for (const node3 of nodes) {
+    const own2 = moveOf.get(node3.id) ?? NONE2;
+    if (isNone(own2)) continue;
+    const other = nodes.find((candidate2) => {
+      const theirs = moveOf.get(candidate2.id) ?? NONE2;
+      return candidate2.id !== node3.id && (theirs.dx !== own2.dx || theirs.dy !== own2.dy) && meets3(node3.rect, candidate2.rect);
+    });
+    if (other !== void 0 && !found.some((pair2) => pair2.moved === other.id && pair2.other === node3.id)) found.push({ moved: node3.id, other: other.id });
+  }
+  return found;
+}
+
 // ../../packages/diagrams/src/layout/flow/canvas-room.ts
-var moveRect = (rect, dx, dy) => ({ ...rect, x: rect.x + dx, y: rect.y + dy });
-var movePoint = (point, dx, dy) => ({ x: point.x + dx, y: point.y + dy });
+var moveRect2 = (rect, dx, dy) => ({ ...rect, x: rect.x + dx, y: rect.y + dy });
+var movePoint2 = (point, dx, dy) => ({ x: point.x + dx, y: point.y + dy });
 function moveEdge(edge, dx, dy) {
-  return { ...edge, points: edge.points.map((point) => movePoint(point, dx, dy)), label: edge.label === null ? null : { ...edge.label, rect: moveRect(edge.label.rect, dx, dy) } };
+  return { ...edge, points: edge.points.map((point) => movePoint2(point, dx, dy)), label: edge.label === null ? null : { ...edge.label, rect: moveRect2(edge.label.rect, dx, dy) } };
 }
 function shifted(layout, dx, dy, size) {
-  const moveTab2 = (tab) => ({ ...tab, rect: moveRect(tab.rect, dx, dy) });
+  const moveTab3 = (tab) => ({ ...tab, rect: moveRect2(tab.rect, dx, dy) });
   return {
     ...layout,
     size,
-    nodes: layout.nodes.map((node3) => ({ ...node3, rect: moveRect(node3.rect, dx, dy) })),
-    groups: layout.groups.map((group2) => ({ ...group2, rect: moveRect(group2.rect, dx, dy), tab: moveTab2(group2.tab) })),
-    overlays: layout.overlays.map((overlay) => ({ ...overlay, rect: moveRect(overlay.rect, dx, dy), tab: moveTab2(overlay.tab) })),
+    nodes: layout.nodes.map((node3) => ({ ...node3, rect: moveRect2(node3.rect, dx, dy) })),
+    groups: layout.groups.map((group2) => ({ ...group2, rect: moveRect2(group2.rect, dx, dy), tab: moveTab3(group2.tab) })),
+    overlays: layout.overlays.map((overlay) => ({ ...overlay, rect: moveRect2(overlay.rect, dx, dy), tab: moveTab3(overlay.tab) })),
     edges: layout.edges.map((edge) => moveEdge(edge, dx, dy))
   };
 }
-function makeRoomFor(layout, grown4) {
-  if (grown4.length === 0) return layout;
+function routeBounds(points) {
+  if (points.length === 0) return null;
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+}
+function fitCanvas2(layout) {
+  const frames = [...layout.groups, ...layout.overlays].flatMap((frame) => [frame.rect, frame.tab.rect]);
+  const lines = layout.edges.flatMap((edge) => [routeBounds(edge.points) ?? [], edge.label === null ? [] : [edge.label.rect]].flat());
+  const held2 = boundsOf([...layout.nodes.map((node3) => node3.rect), ...frames, ...lines]);
+  if (held2 === null) return layout;
   const margin = CANVAS_METRICS.padding;
-  const left = Math.max(0, margin - Math.min(...grown4.map((frame) => frame.x)));
-  const top = Math.max(0, margin - Math.min(...grown4.map((frame) => frame.y)));
-  const right = Math.max(0, Math.max(...grown4.map((frame) => frame.x + frame.width)) + margin - layout.size.width);
-  const bottom = Math.max(0, Math.max(...grown4.map((frame) => frame.y + frame.height)) + margin - layout.size.height);
+  const size = { width: Math.ceil(held2.width + margin * 2), height: Math.ceil(held2.height + margin * 2) };
+  return shifted(layout, Math.round(margin - held2.x), Math.round(margin - held2.y), size);
+}
+function makeRoomFor(layout, grown5) {
+  if (grown5.length === 0) return layout;
+  const margin = CANVAS_METRICS.padding;
+  const left = Math.max(0, margin - Math.min(...grown5.map((frame) => frame.x)));
+  const top = Math.max(0, margin - Math.min(...grown5.map((frame) => frame.y)));
+  const right = Math.max(0, Math.max(...grown5.map((frame) => frame.x + frame.width)) + margin - layout.size.width);
+  const bottom = Math.max(0, Math.max(...grown5.map((frame) => frame.y + frame.height)) + margin - layout.size.height);
   if (left === 0 && top === 0 && right === 0 && bottom === 0) return layout;
   return shifted(layout, left, top, { width: Math.ceil(layout.size.width + left + right), height: Math.ceil(layout.size.height + top + bottom) });
 }
@@ -42988,11 +43243,11 @@ var FRAME_CLEARANCE = 8;
 function overlaps5(a, b) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
-function grown(frame, amount) {
+function grown2(frame, amount) {
   return { x: frame.x - amount, y: frame.y - amount, width: frame.width + amount * 2, height: frame.height + amount * 2 };
 }
 function freeStretch(frame, size, obstacles, clearance) {
-  const blocker = (x2) => obstacles.find((other) => overlaps5({ x: x2, y: frame.y, width: size.width, height: size.height }, grown(other, clearance)));
+  const blocker = (x2) => obstacles.find((other) => overlaps5({ x: x2, y: frame.y, width: size.width, height: size.height }, grown2(other, clearance)));
   let x = frame.x;
   for (let found = blocker(x); found !== void 0; found = blocker(x)) {
     x = found.x + found.width + GROUP_METRICS.overlayTabGap;
@@ -43020,13 +43275,39 @@ function fitOverlay(members2, tab, obstacles, groups) {
   const limit = clearOfEverything + FRAME_CLEARANCE * 4;
   for (const keepsOffBorders of [true, false]) {
     for (let growth = 0; growth <= limit; growth += GROWTH_STEP) {
-      const frame = growth === 0 ? hull : grown(centred, growth);
+      const frame = growth === 0 ? hull : grown2(centred, growth);
       if (keepsOffBorders && growth > 0 && grazes(frame, groups)) continue;
       const x = freeStretch(frame, size, obstacles, growth === 0 ? 0 : GROUP_METRICS.overlayTabGap);
       if (x !== null) return { frame, tab: { x, y: frame.y, ...size }, isFlush: x === frame.x, isGrown: growth > 0 };
     }
   }
   return { frame: hull, tab: { x: hull.x, y: hull.y, ...size }, isFlush: true, isGrown: false };
+}
+
+// ../../packages/diagrams/src/layout/flow/legend-move.ts
+var RULE_GAP = 14;
+function moveLegend(legend2, by, diagramSize2) {
+  const margin = CANVAS_METRICS.padding;
+  const dx = Math.max(by.dx, margin - legend2.rect.x);
+  const dy = Math.max(by.dy, margin + (legend2.side === "bottom" ? RULE_GAP : 0) - legend2.rect.y);
+  const rect = { ...legend2.rect, x: legend2.rect.x + dx, y: legend2.rect.y + dy };
+  const rule = legend2.side === "bottom" ? { from: { x: rect.x, y: rect.y - RULE_GAP }, to: { x: rect.x + rect.width, y: rect.y - RULE_GAP } } : { from: { x: rect.x - RULE_GAP, y: rect.y }, to: { x: rect.x - RULE_GAP, y: rect.y + rect.height } };
+  const moved6 = {
+    ...legend2,
+    rect,
+    rule,
+    title: { ...legend2.title, x: legend2.title.x + dx, top: legend2.title.top + dy },
+    columns: legend2.columns.map((column) => ({
+      ...column,
+      heading: column.heading === null ? null : { ...column.heading, x: column.heading.x + dx, top: column.heading.top + dy },
+      rows: column.rows.map((row) => ({ ...row, box: { ...row.box, x: row.box.x + dx, y: row.box.y + dy }, name: { ...row.name, x: row.name.x + dx, top: row.name.top + dy } }))
+    }))
+  };
+  const size = {
+    width: Math.ceil(Math.max(diagramSize2.width, rect.x + rect.width + margin)),
+    height: Math.ceil(Math.max(diagramSize2.height, rect.y + rect.height + margin))
+  };
+  return { legend: moved6, size };
 }
 
 // ../../packages/diagrams/src/layout/flow/legend.ts
@@ -43226,7 +43507,8 @@ function withLegend(diagram, layout) {
       return placeColumn(column, left + spot.x, top + TITLE_BLOCK + spot.y);
     })
   };
-  return { ...layout, size, legend: legend2 };
+  if (diagram.legendMove === void 0) return { ...layout, size, legend: legend2 };
+  return { ...layout, ...moveLegend(legend2, diagram.legendMove, layout.size) };
 }
 
 // ../../packages/diagrams/src/layout/flow/notes.ts
@@ -43242,7 +43524,7 @@ var NOTE = {
 };
 var within = (inner, outer) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
 var overlaps6 = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-var grown2 = (rect, by) => ({ x: rect.x - by, y: rect.y - by, width: rect.width + by * 2, height: rect.height + by * 2 });
+var grown3 = (rect, by) => ({ x: rect.x - by, y: rect.y - by, width: rect.width + by * 2, height: rect.height + by * 2 });
 function segmentMeets(p, q, rect) {
   const dx = q.x - p.x;
   const dy = q.y - p.y;
@@ -43345,7 +43627,7 @@ function withNotes(diagram, layout) {
   const inColumn = [];
   for (const note of fitted) {
     const sides = note.nearer === "left" ? ["left", "right"] : ["right", "left"];
-    const found = diagram.notePlacement === "column" ? void 0 : sides.map((side) => besideOf(note, side)).find(({ area: area2 }) => clearArea(layout, note, grown2(area2, NOTE.spacing / 2)) && !besideAreas.some((taken) => overlaps6(grown2(area2, NOTE.spacing / 2), taken)));
+    const found = diagram.notePlacement === "column" ? void 0 : sides.map((side) => besideOf(note, side)).find(({ area: area2 }) => clearArea(layout, note, grown3(area2, NOTE.spacing / 2)) && !besideAreas.some((taken) => overlaps6(grown3(area2, NOTE.spacing / 2), taken)));
     if (found === void 0) inColumn.push(note);
     else {
       beside.push(found.placed);
@@ -43406,13 +43688,13 @@ function withNotes(diagram, layout) {
 var END_INSET2 = 12;
 var MIN_STRETCH2 = 8;
 var OBSTACLE_MARGIN3 = 4;
-var SAME_LINE4 = 1;
+var SAME_LINE5 = 1;
 var otherAxis = (axis) => axis === "x" ? "y" : "x";
 function nodeAt(point, nodes) {
   return nodes.find((node3) => {
-    const isOnX = point.x >= node3.x - SAME_LINE4 && point.x <= node3.x + node3.width + SAME_LINE4;
-    const isOnY = point.y >= node3.y - SAME_LINE4 && point.y <= node3.y + node3.height + SAME_LINE4;
-    const isOnSide = [node3.x, node3.x + node3.width].some((x) => Math.abs(point.x - x) <= SAME_LINE4) || [node3.y, node3.y + node3.height].some((y) => Math.abs(point.y - y) <= SAME_LINE4);
+    const isOnX = point.x >= node3.x - SAME_LINE5 && point.x <= node3.x + node3.width + SAME_LINE5;
+    const isOnY = point.y >= node3.y - SAME_LINE5 && point.y <= node3.y + node3.height + SAME_LINE5;
+    const isOnSide = [node3.x, node3.x + node3.width].some((x) => Math.abs(point.x - x) <= SAME_LINE5) || [node3.y, node3.y + node3.height].some((y) => Math.abs(point.y - y) <= SAME_LINE5);
     return isOnX && isOnY && isOnSide;
   });
 }
@@ -43420,7 +43702,7 @@ function stubAt(points, edge, atStart, nodes) {
   const route = atStart ? points : [...points].reverse();
   const [start2, bend] = route;
   if (start2 === void 0 || bend === void 0) return null;
-  const axis = Math.abs(start2.x - bend.x) <= SAME_LINE4 ? "x" : Math.abs(start2.y - bend.y) <= SAME_LINE4 ? "y" : null;
+  const axis = Math.abs(start2.x - bend.x) <= SAME_LINE5 ? "x" : Math.abs(start2.y - bend.y) <= SAME_LINE5 ? "y" : null;
   const node3 = nodeAt(start2, nodes);
   return axis === null || node3 === void 0 ? null : { edge, atStart, node: node3, axis, across: start2[axis], route };
 }
@@ -43580,19 +43862,19 @@ function spanOverlays(diagram, frames, shapes2, labels2) {
   const groupFrames = shapes2.groups.map((group2) => group2.rect);
   const overlays = [];
   const covers = [];
-  const grown4 = [];
+  const grown5 = [];
   for (const overlay of splitOverlays(diagram).spanning) {
     const tab = frames.tabs.get(overlay.id);
     const memberRects = overlay.members.flatMap((member) => rects.get(member) ?? []);
     if (tab === void 0 || memberRects.length === 0) continue;
     const obstacles = [...shapes2.groups.map((group2) => group2.tab.rect), ...shapes2.overlays.map((placed2) => placed2.tab.rect), ...overlays.map((placed2) => placed2.tab.rect), ...shapes2.nodes.map((node3) => node3.rect), ...labels2];
     const fitted = fitOverlay(memberRects, tab, obstacles, groupFrames);
-    if (fitted.isGrown) grown4.push(fitted.frame);
+    if (fitted.isGrown) grown5.push(fitted.frame);
     const placed = placeTab(fitted.frame, tab);
     overlays.push({ id: overlay.id, rect: fitted.frame, tab: { ...placed, rect: fitted.tab, isFlush: fitted.isFlush }, isSpanning: true });
     covers.push(...findCovers(diagram, overlay, fitted.frame, nodeRects));
   }
-  return { overlays, covers, grown: grown4 };
+  return { overlays, covers, grown: grown5 };
 }
 var edgeIndex = (edge) => Number(edge.id.slice(1));
 function placeLevelEdges(diagram, level2, nodes, direction) {
@@ -43616,8 +43898,11 @@ async function layoutWith2(diagram, boxes2, direction) {
   const collected = { nodes: [], groups: [], overlays: [] };
   collectShapes3(laidOut2, frames, boxes2, 0, collected);
   const balanced = balanceFlow({ ...collected, routes: placeEdges2(laidOut2, diagram) }, { diagram, direction, level: level2 });
-  const shapes2 = { nodes: [...balanced.nodes], groups: [...balanced.groups], overlays: [...balanced.overlays] };
-  const routes = [...balanced.routes, ...placeLevelEdges(diagram, level2, shapes2.nodes, direction)].sort((a, b) => edgeIndex(a) - edgeIndex(b));
+  const levelled = [...balanced.routes, ...placeLevelEdges(diagram, level2, balanced.nodes, direction)].sort((a, b) => edgeIndex(a) - edgeIndex(b));
+  const isMoved = hasMoves(diagram);
+  const moved6 = isMoved ? applyMoves(diagram, { ...balanced, routes: levelled }) : { ...balanced, routes: levelled };
+  const shapes2 = { nodes: [...moved6.nodes], groups: [...moved6.groups], overlays: [...moved6.overlays] };
+  const routes = moved6.routes;
   const spanned = spanOverlays(diagram, frames, shapes2, routes.flatMap((route) => route.label === null ? [] : [route.label.rect]));
   const overlays = [...shapes2.overlays, ...spanned.overlays];
   const nodeRects = shapes2.nodes.map((node3) => node3.rect);
@@ -43633,11 +43918,14 @@ async function layoutWith2(diagram, boxes2, direction) {
     // Last, so no later step moves a label back onto another: two labels never cover each other, a node, a tab, or a frame's border.
     edges: separateLabels(orderStubs(routes.map((edge) => routeAroundTabs2(edge, tabRects, nodeRects)), nodeRects, tabRects), { nodes: nodeRects, tabs: tabRects, frames: shapes2.groups.map((group2) => group2.rect), badges: changeBadges(diagram, shapes2.nodes) })
   };
-  return makeRoomFor(layout, [...spanned.grown, ...layout.edges.flatMap((edge) => edge.label === null ? [] : [edge.label.rect])]);
+  const roomy = makeRoomFor(layout, [...spanned.grown, ...layout.edges.flatMap((edge) => edge.label === null ? [] : [edge.label.rect])]);
+  if (!isMoved) return roomy;
+  const movedOver = findMovedOver(diagram, shapes2.nodes);
+  return { ...fitCanvas2(roomy), ...movedOver.length === 0 ? {} : { movedOver } };
 }
 var offSquare = (size) => Math.abs(Math.log(Math.max(1, size.width) / Math.max(1, size.height)));
 async function layoutFlowOnce(diagram) {
-  const boxes2 = evenFlowBoxes(diagram, new Map(diagram.nodes.map((node3) => [node3.id, sizeNode(node3)])));
+  const boxes2 = evenFlowBoxes(diagram, new Map(diagram.nodes.map((node3) => [node3.id, sizeNode(node3, flowNodeMetrics(diagram))])));
   if (diagram.direction !== "auto") return layoutWith2(diagram, boxes2, diagram.direction);
   if (diagram.fit === "wide") return layoutWith2(diagram, boxes2, "right");
   if (diagram.fit === "tall") return layoutWith2(diagram, boxes2, "down");
@@ -43932,6 +44220,35 @@ function readLegendParts(option2, report3) {
   return chosen.size === LEGEND_SECTIONS.length ? null : LEGEND_SECTIONS.filter((section) => chosen.has(section));
 }
 
+// ../../packages/diagrams/src/parse/move-option.ts
+var NUMBER2 = /^-?\d+(?:\.\d+)?$/;
+function takeMinus(report3, line5, column) {
+  const index2 = report3.findIndex((entry2) => entry2.code === DIAGNOSTIC_CODES.syntax && entry2.line === line5 && entry2.column === column && entry2.message === 'Unexpected character "-"');
+  return index2 !== -1 && report3.splice(index2, 1).length === 1;
+}
+function readMove(option2, report3) {
+  if (option2 === void 0) return null;
+  const tokens2 = [option2.valueToken, ...option2.moreTokens ?? []];
+  const words2 = tokens2.flatMap((token) => {
+    if (!("text" in token)) return [];
+    const sign = token.kind === "word" && takeMinus(report3, token.line, token.column - 1) ? "-" : "";
+    return token.text.split(",").map((word2, index2) => `${index2 === 0 ? sign : ""}${word2.trim()}`);
+  });
+  const [dx, dy] = words2.map((word2) => NUMBER2.test(word2) ? Math.round(Number(word2)) + 0 : Number.NaN);
+  if (words2.length === 2 && dx !== void 0 && dy !== void 0 && Math.abs(dx) <= MOVE_LIMIT && Math.abs(dy) <= MOVE_LIMIT) {
+    return dx === 0 && dy === 0 ? null : { dx, dy };
+  }
+  report3.push(
+    errorAt(
+      DIAGNOSTIC_CODES.badOptionValue,
+      `Option "${option2.key}" takes two numbers of pixels, right then down, each at most ${MOVE_LIMIT}, found "${words2.join(",")}"`,
+      option2.valueToken,
+      `${option2.key}=40,-20 moves it 40px right and 20px up from where layout put it; ${option2.key}=0,0 or leaving it out moves nothing.`
+    )
+  );
+  return null;
+}
+
 // ../../packages/diagrams/src/parse/stack-option.ts
 function resolveStack(option2, ctx, canCarry) {
   if (option2 === void 0) return [];
@@ -43955,14 +44272,15 @@ function resolveStack(option2, ctx, canCarry) {
 }
 
 // ../../packages/diagrams/src/parse/flow-statements.ts
-var NODE_OPTIONS = ["sub", "icon", "tone", "stack", "change", "part", "note"];
+var NODE_OPTIONS = ["sub", "icon", "tone", "stack", "change", "part", "note", "move"];
 var MAX_PART = 999;
 var MOVED_GROUP_OPTIONS = { boundary: "A trust boundary is now a group type: write type=trust-boundary." };
 function spanOf8(token) {
   return token?.kind === "string" ? { line: token.line, column: token.column, length: token.length } : null;
 }
-var EDGE_OPTIONS = ["icon", "role", "main", ...LINE_MOTION_OPTIONS];
-var HEADER_OPTIONS4 = ["direction", "desc", "provider", "legend", "legendparts", "spacing", "edges", "fit", "notes", "tabs", "icons", ...HEADER_MOTION_OPTIONS];
+var FLOW_GROUP_OPTIONS = [...GROUP_OPTIONS, "move"];
+var EDGE_OPTIONS = ["icon", "role", "main", "move", ...LINE_MOTION_OPTIONS];
+var HEADER_OPTIONS4 = ["direction", "desc", "provider", "legend", "legendparts", "legendmove", "spacing", "edges", "fit", "notes", "tabs", "icons", ...HEADER_MOTION_OPTIONS];
 var PLAIN_NODE_TYPES = /* @__PURE__ */ new Set(["decision", "terminal", "step"]);
 var ROLE_NODE_TYPES = /* @__PURE__ */ new Set(["service", "external"]);
 function resolveDirection(option2, state) {
@@ -43981,7 +44299,7 @@ function parseFlowHeader(line5, state) {
     state.title = title.text;
     cursor.next();
   }
-  const options3 = readOptions(cursor, HEADER_OPTIONS4, state.report, { lists: ["legendparts"] });
+  const options3 = readOptions(cursor, HEADER_OPTIONS4, state.report, { lists: ["legendparts", "legendmove"] });
   for (const option2 of options3) {
     if (option2.key === "direction") resolveDirection(option2, state);
     else if (option2.key === "provider") state.provider = resolveProvider(option2, state);
@@ -43990,13 +44308,14 @@ function parseFlowHeader(line5, state) {
   state.motion = readHeaderMotion(options3, state.report);
   state.legend = readLegend(findOption(options3, "legend"), state.report);
   state.legendParts = readLegendParts(findOption(options3, "legendparts"), state.report);
-  state.spacing = readChoice(findOption(options3, "spacing"), SPACING_VALUES, DEFAULT_SPACING, state, "compact packs the boxes closer, roomy spreads them; normal is the default.");
+  state.legendMove = readMove(findOption(options3, "legendmove"), state.report);
+  state.spacing = readChoice(findOption(options3, "spacing"), SPACING_VALUES, DEFAULT_SPACING, state, "dense draws smaller boxes with the least room between them, compact packs the boxes closer, roomy spreads them; normal is the default.");
   state.edgeShape = readChoice(findOption(options3, "edges"), EDGE_SHAPES, DEFAULT_EDGE_SHAPE, state, "spline draws curves, straight draws slanted lines; orthogonal is the default.");
   state.fit = readChoice(findOption(options3, "fit"), FIT_VALUES, DEFAULT_FIT, state, "wide lays it across for a slide, tall down for a phone, square nearer a square; auto is the default.");
   state.notePlacement = readChoice(findOption(options3, "notes"), NOTE_PLACEMENTS, DEFAULT_NOTE_PLACEMENT, state, "beside puts each note against its box where there is room; column lines them up down the outer edge.");
   state.groupTabs = readChoice(findOption(options3, "tabs"), GROUP_TAB_STYLES, DEFAULT_GROUP_TABS, state, "plate draws a group's name on a raised outlined tab; heading sets it flat into the frame.");
   readIconMode(findOption(options3, "icons"), state);
-  rejectTrailing(cursor, state, 'The header is: flow "Title" direction=auto fit=auto notes=beside tabs=plate provider=aws animate=on numbered=on start=1 legend=on legendparts=all spacing=normal edges=orthogonal icons=auto desc="Plain-language summary"');
+  rejectTrailing(cursor, state, 'The header is: flow "Title" direction=auto fit=auto notes=beside tabs=plate provider=aws animate=on numbered=on start=1 legend=on legendparts=all legendmove=0,0 spacing=normal edges=orthogonal icons=auto desc="Plain-language summary"');
 }
 function readChoice(option2, values, fallback, state, meaning) {
   if (option2 === void 0 || option2.value === fallback) return null;
@@ -44053,8 +44372,8 @@ function parseNodeStatement(cursor, state, line5, group2) {
   }
   const labelToken = cursor.peek();
   const label = readLabel(cursor, state, line5, "label", 'node <id> <type> "Label" icon=<set:name>.');
-  const options3 = readOptions(cursor, NODE_OPTIONS, state.report, { lists: ["stack"] });
-  rejectTrailing(cursor, state, 'A node is: node id type "Label" sub="..." icon=lucide:name tone=blue stack=simple:angular,simple:typescript change=update part=2 note="Owned by the payments team"');
+  const options3 = readOptions(cursor, NODE_OPTIONS, state.report, { lists: ["stack", "move"] });
+  rejectTrailing(cursor, state, 'A node is: node id type "Label" sub="..." icon=lucide:name tone=blue stack=simple:angular,simple:typescript change=update part=2 note="Owned by the payments team" move=40,-20');
   if (id === null || type === void 0 || label === null) return;
   const defaults = FLOW_NODE_TYPE_DEFAULTS[type];
   const sub = findOption(options3, "sub")?.value ?? null;
@@ -44062,6 +44381,7 @@ function parseNodeStatement(cursor, state, line5, group2) {
   const change = resolveChange(findOption(options3, "change"), state);
   const part = resolvePart(findOption(options3, "part"), state);
   const note = noteOf(findOption(options3, "note"));
+  const move3 = readMove(findOption(options3, "move"), state.report);
   state.nodes.push({
     id: toNodeId(id.text),
     type,
@@ -44074,6 +44394,7 @@ function parseNodeStatement(cursor, state, line5, group2) {
     ...change === null ? {} : { change },
     ...part === null ? {} : { part },
     ...note === null ? {} : { note },
+    ...move3 === null ? {} : { move: move3 },
     group: group2,
     labelAt: spanOf8(labelToken)
   });
@@ -44110,7 +44431,7 @@ function parseGroupStatement(cursor, state, line5, parent) {
   const id = declareId(cursor, state, "group", line5);
   const labelToken = cursor.peek();
   const label = readLabel(cursor, state, line5, "label", 'group <id> "Label" type=<group type> {, then its nodes, then } on its own line.');
-  const options3 = readOptions(cursor, GROUP_OPTIONS, state.report, { lists: ["stack"], moved: MOVED_GROUP_OPTIONS });
+  const options3 = readOptions(cursor, FLOW_GROUP_OPTIONS, state.report, { lists: ["stack", "move"], moved: MOVED_GROUP_OPTIONS });
   const brace = cursor.next();
   if (brace?.kind !== "lbrace") {
     state.report.push(errorAt(DIAGNOSTIC_CODES.syntax, "A group needs a block", brace ?? cursor.endPosition(line5), "End the group line with {, put its nodes inside, and close with } on its own line."));
@@ -44120,6 +44441,7 @@ function parseGroupStatement(cursor, state, line5, parent) {
   const groupId = toGroupId(id?.text ?? `unnamed-${line5}`);
   const labelAt = spanOf8(labelToken);
   const groupNote = noteOf(findOption(options3, "note"));
+  const groupMove = readMove(findOption(options3, "move"), state.report);
   if (id === null || label === null || labelAt === null) return groupId;
   state.groups.push({
     id: groupId,
@@ -44129,7 +44451,8 @@ function parseGroupStatement(cursor, state, line5, parent) {
     sub: findOption(options3, "sub")?.value ?? null,
     stack: resolveStack(findOption(options3, "stack"), state, true),
     labelAt,
-    ...groupNote === null ? {} : { note: groupNote }
+    ...groupNote === null ? {} : { note: groupNote },
+    ...groupMove === null ? {} : { move: groupMove }
   });
   return groupId;
 }
@@ -44147,7 +44470,7 @@ function parseEdgeStatement(cursor, state, line5) {
     cursor.next();
     label = readLabel(cursor, state, line5, "edge label");
   }
-  const options3 = readOptions(cursor, EDGE_OPTIONS, state.report);
+  const options3 = readOptions(cursor, EDGE_OPTIONS, state.report, { lists: ["move"] });
   const iconOption2 = findOption(options3, "icon");
   if (iconOption2 !== void 0 && label === null) {
     state.report.push(errorAt(DIAGNOSTIC_CODES.syntax, "An edge icon needs a label", iconOption2.keyToken, 'Write: a -> b : "label" icon=status:success'));
@@ -44158,7 +44481,8 @@ function parseEdgeStatement(cursor, state, line5) {
   const motion = readLineMotion(options3, state.motion, spec.heads, from, state.report);
   const role = readLineRole(findOption(options3, "role"), state.report);
   const isMain = readMain(findOption(options3, "main"), state);
-  state.edges.push({ from: from.text, to: to.text, fromToken: from, toToken: to, label, icon, ...iconOption2 === void 0 ? {} : { hasOwnIcon: true }, line: spec.line, heads: spec.heads, ...motion, ...role === void 0 ? {} : { role }, ...isMain === void 0 ? {} : { isMain } });
+  const move3 = readMove(findOption(options3, "move"), state.report);
+  state.edges.push({ from: from.text, to: to.text, fromToken: from, toToken: to, label, icon, ...iconOption2 === void 0 ? {} : { hasOwnIcon: true }, line: spec.line, heads: spec.heads, ...motion, ...role === void 0 ? {} : { role }, ...isMain === void 0 ? {} : { isMain }, ...move3 === null ? {} : { move: move3 } });
 }
 function parseOverlayStatement(cursor, state, line5, parent) {
   cursor.next();
@@ -44355,7 +44679,8 @@ function resolveEdges(state) {
         ...edge.isAnimated === void 0 ? {} : { isAnimated: edge.isAnimated },
         ...edge.step === void 0 ? {} : { step: edge.step },
         ...edge.role === void 0 ? {} : { role: edge.role },
-        ...edge.isMain === void 0 ? {} : { isMain: edge.isMain }
+        ...edge.isMain === void 0 ? {} : { isMain: edge.isMain },
+        ...edge.move === void 0 ? {} : { move: edge.move }
       });
     }
   }
@@ -44370,6 +44695,7 @@ function parseFlow(lines, report3) {
     motion: stillMotion(),
     legend: null,
     legendParts: null,
+    legendMove: null,
     spacing: null,
     edgeShape: null,
     fit: null,
@@ -44407,6 +44733,7 @@ function parseFlow(lines, report3) {
     edges: resolveEdges(state),
     ...state.legend === null ? {} : { legend: state.legend },
     ...state.legendParts === null ? {} : { legendParts: state.legendParts },
+    ...state.legendMove === null ? {} : { legendMove: state.legendMove },
     ...state.spacing === null ? {} : { spacing: state.spacing },
     ...state.edgeShape === null ? {} : { edgeShape: state.edgeShape },
     ...state.fit === null ? {} : { fit: state.fit },
@@ -44418,7 +44745,7 @@ function parseFlow(lines, report3) {
 
 // ../../packages/diagrams/src/render/flow/crossings.ts
 var SAME2 = 0.01;
-var SAME_LINE5 = 0.5;
+var SAME_LINE6 = 0.5;
 var BREATHING = 2;
 function runsOf2(edges) {
   const horizontal = [];
@@ -44461,7 +44788,7 @@ function findFlowHops(edges, nodes) {
       if (seen.has(key)) continue;
       const arc = { x: x - radius, y: run3.y - radius, width: radius * 2, height: radius };
       if (obstacles.some((obstacle) => overlaps7(arc, obstacle, BREATHING))) continue;
-      const isCrowded = vertical.some((side) => side !== other && Math.abs(side.x - x) >= SAME_LINE5 && Math.abs(side.x - x) < radius * 2 + BREATHING && run3.y > side.low && run3.y < side.high);
+      const isCrowded = vertical.some((side) => side !== other && Math.abs(side.x - x) >= SAME_LINE6 && Math.abs(side.x - x) < radius * 2 + BREATHING && run3.y > side.low && run3.y < side.high);
       if (isCrowded) continue;
       const isTrunk = horizontal.some((side) => side.edge !== run3.edge && Math.abs(side.y - run3.y) < BREATHING && x > side.low && x < side.high);
       if (isTrunk) continue;
@@ -44513,41 +44840,41 @@ function isTintedCard(node3) {
   return defaults.isTinted || defaults.icon === null && node3.icon === null && node3.tone !== "neutral";
 }
 function paintCard2(frame) {
-  const { node: node3, placed, theme } = frame;
+  const { node: node3, placed, theme, m } = frame;
   const { y, width, height } = placed.rect;
   const x = placed.rect.x + (placed.slack ?? 0) / 2;
   const tone = theme.tones[node3.tone];
   const isTinted = isTintedCard(node3);
   const chipToneName = (node3.icon === null ? null : iconTone(node3.icon)) ?? node3.tone;
   const chipTone = theme.tones[chipToneName];
-  const textLeft = node3.icon === null ? NODE_METRICS.paddingX : NODE_METRICS.chipInset + NODE_METRICS.chipSize + NODE_METRICS.chipGap;
-  const textHeight3 = blockHeight(placed.labelLines.length, "label") + (placed.subLines.length > 0 ? NODE_METRICS.subGap + blockHeight(placed.subLines.length, "sub") : 0);
-  const marksHeight = stackHeight(node3.stack.length);
+  const textLeft = node3.icon === null ? m.paddingX : m.chipInset + m.chipSize + m.chipGap;
+  const textHeight3 = blockHeight(placed.labelLines.length, "label") + (placed.subLines.length > 0 ? m.subGap + blockHeight(placed.subLines.length, "sub") : 0);
+  const marksHeight = stackHeight(node3.stack.length, m);
   const top = y + (height - textHeight3 - marksHeight) / 2;
   const fill = isTinted ? mix(tone.accent, theme.surface, TINTED_FILL_SHARE2) : theme.surface;
   const parts = [
-    el("rect", { x: placed.rect.x, y, width, height, rx: NODE_METRICS.radius, fill, ...outlineAttrs(frame, isTinted ? tone.outline : theme.border) })
+    el("rect", { x: placed.rect.x, y, width, height, rx: m.radius, fill, ...outlineAttrs(frame, isTinted ? tone.outline : theme.border) })
   ];
   if (node3.icon !== null) {
-    const chip2 = { x: x + NODE_METRICS.chipInset, y: y + (height - NODE_METRICS.chipSize) / 2, width: NODE_METRICS.chipSize, height: NODE_METRICS.chipSize };
+    const chip2 = { x: x + m.chipInset, y: y + (height - m.chipSize) / 2, width: m.chipSize, height: m.chipSize };
     if (isColorIcon(node3.icon)) {
-      parts.push(paintIcon(node3.icon, centerOf(chip2), NODE_METRICS.chipSize, theme.ink));
+      parts.push(paintIcon(node3.icon, centerOf(chip2), m.chipSize, theme.ink));
     } else {
-      parts.push(el("rect", { ...chip2, rx: NODE_METRICS.chipRadius, fill: isTinted ? theme.surface : chipTone.chipFill }));
-      parts.push(paintIcon(node3.icon, centerOf(chip2), NODE_METRICS.iconSize, isTinted ? bareGlyphColor(theme, chipToneName) : chipTone.ink));
+      parts.push(el("rect", { ...chip2, rx: m.chipRadius, fill: isTinted ? theme.surface : chipTone.chipFill }));
+      parts.push(paintIcon(node3.icon, centerOf(chip2), m.iconSize, isTinted ? bareGlyphColor(theme, chipToneName) : chipTone.ink));
     }
   }
   parts.push(paintTextBlock({ x: x + textLeft, top, lines: placed.labelLines, role: "label", color: theme.ink }));
   if (placed.subLines.length > 0) {
-    const subTop = top + blockHeight(placed.labelLines.length, "label") + NODE_METRICS.subGap;
+    const subTop = top + blockHeight(placed.labelLines.length, "label") + m.subGap;
     parts.push(paintTextBlock({ x: x + textLeft, top: subTop, lines: placed.subLines, role: "sub", color: theme.inkSecondary }));
   }
-  if (node3.stack.length > 0) parts.push(...paintMarks(node3.stack, x + textLeft, top + textHeight3 + NODE_METRICS.stackTop, theme, theme.tones.neutral.chipFill));
+  if (node3.stack.length > 0) parts.push(...paintMarks(node3.stack, x + textLeft, top + textHeight3 + m.stackTop, theme, theme.tones.neutral.chipFill));
   if (node3.change !== void 0) parts.push(paintChangeBadge(node3.change, placed.rect, theme));
   return el("g", { "data-node": node3.id, "data-type": node3.type, ...node3.part === void 0 ? {} : { "data-part": node3.part } }, parts);
 }
 function paintPill(frame) {
-  const { node: node3, placed, theme } = frame;
+  const { node: node3, placed, theme, m } = frame;
   const { x, y, width, height } = placed.rect;
   const top = y + (height - blockHeight(placed.labelLines.length, "label")) / 2;
   const parts = [el("rect", { x, y, width, height, rx: height / 2, fill: theme.surface, ...outlineAttrs(frame, theme.edge) })];
@@ -44556,16 +44883,16 @@ function paintPill(frame) {
   } else {
     const glyphTone = iconTone(node3.icon) ?? node3.tone;
     const inset2 = x + (placed.slack ?? 0) / 2;
-    const iconCenter = { x: inset2 + NODE_METRICS.pillPaddingX + NODE_METRICS.iconSize / 2, y: y + height / 2 };
-    parts.push(paintIcon(node3.icon, iconCenter, NODE_METRICS.iconSize, bareGlyphColor(theme, glyphTone)));
-    const textX3 = inset2 + NODE_METRICS.pillPaddingX + NODE_METRICS.iconSize + NODE_METRICS.pillIconGap;
+    const iconCenter = { x: inset2 + m.pillPaddingX + m.iconSize / 2, y: y + height / 2 };
+    parts.push(paintIcon(node3.icon, iconCenter, m.iconSize, bareGlyphColor(theme, glyphTone)));
+    const textX3 = inset2 + m.pillPaddingX + m.iconSize + m.pillIconGap;
     parts.push(paintTextBlock({ x: textX3, top, lines: placed.labelLines, role: "label", color: theme.ink }));
   }
   if (node3.change !== void 0) parts.push(paintChangeBadge(node3.change, placed.rect, theme));
   return el("g", { "data-node": node3.id, "data-type": node3.type, ...node3.part === void 0 ? {} : { "data-part": node3.part } }, parts);
 }
-function paintNode(node3, placed, theme) {
-  const frame = { node: node3, placed, theme };
+function paintNode(node3, placed, theme, metrics = NODE_METRICS) {
+  const frame = { node: node3, placed, theme, m: metrics };
   const shape = FLOW_NODE_TYPE_DEFAULTS[node3.type].shape;
   if (shape === "pill") return paintPill(frame);
   return paintCard2(frame);
@@ -44728,6 +45055,7 @@ function paintNote2(note, theme) {
 // ../../packages/diagrams/src/render/flow/render-flow.ts
 function renderFlowSvg(diagram, layout, theme, options3) {
   const groupById = new Map(diagram.groups.map((group2) => [group2.id, group2]));
+  const nodeMetrics = flowNodeMetrics(diagram);
   const nodeById = new Map(diagram.nodes.map((node3) => [node3.id, node3]));
   const edgeById = new Map(diagram.edges.map((edge) => [edge.id, edge]));
   const groups = [...layout.groups].sort((a, b) => a.depth - b.depth).flatMap((placed) => {
@@ -44754,7 +45082,7 @@ function renderFlowSvg(diagram, layout, theme, options3) {
   });
   const nodes = layout.nodes.flatMap((placed) => {
     const node3 = nodeById.get(placed.id);
-    return node3 === void 0 ? [] : [paintNode(node3, placed, theme)];
+    return node3 === void 0 ? [] : [paintNode(node3, placed, theme, nodeMetrics)];
   });
   const labels2 = layout.edges.map((placed) => {
     const edge = edgeById.get(placed.id);
@@ -44911,7 +45239,7 @@ function orphanWarning3(diagram) {
   );
 }
 function shortenedIds3(diagram) {
-  const nodes = diagram.nodes.filter((node3) => sizeNode(node3).isShortened).map((node3) => node3.id);
+  const nodes = diagram.nodes.filter((node3) => sizeNode(node3, flowNodeMetrics(diagram)).isShortened).map((node3) => node3.id);
   const groups = diagram.groups.filter((group2) => sizeGroupTab(group2).isShortened).map((group2) => group2.id);
   return [...nodes, ...groups];
 }
@@ -44934,6 +45262,12 @@ function alignWarnings(diagram) {
     return [warningAt(DIAGNOSTIC_CODES.alignAcrossGroups, `align may not hold across groups: ${where}`, align.at, "A group's frame takes layers of its own. Put the nodes in one group, or align nodes that share one.")];
   });
 }
+function movedOverWarnings(diagram, measure) {
+  const byId = new Map(diagram.nodes.map((node3) => [node3.id, node3]));
+  return (measure.movedOver ?? []).map(
+    (pair2) => warningAt(DIAGNOSTIC_CODES.movedOver, `${pair2.moved} was moved onto ${pair2.other}`, byId.get(pair2.moved)?.labelAt ?? HEADER, `Change the move= that carries ${pair2.moved} (its own, or its group's) so the two boxes no longer touch, or remove it to put the box back where layout had it.`)
+  );
+}
 function lintFlow(diagram, measure) {
   const general = present([
     densityWarning3(diagram),
@@ -44942,7 +45276,7 @@ function lintFlow(diagram, measure) {
     shortenedWarning(shortenedIds3(diagram)),
     widthWarning(measure.size, widthHint(diagram))
   ]);
-  return [...general, ...alignWarnings(diagram), ...overlayWarnings(diagram, measure.overlayCovers), ...suggestGroupTypes(diagram), ...suggestIcons(diagram), ...suggestLineRoles(diagram)];
+  return [...general, ...alignWarnings(diagram), ...movedOverWarnings(diagram, measure), ...overlayWarnings(diagram, measure.overlayCovers), ...suggestGroupTypes(diagram), ...suggestIcons(diagram), ...suggestLineRoles(diagram)];
 }
 
 // ../../packages/diagrams/src/import/counts.ts
@@ -46410,11 +46744,11 @@ var flowKind = {
   checkParsed: checkLayoutBudget,
   async measure(diagram) {
     const layout = await layoutFlow(diagram);
-    return { size: layout.size, overlayCovers: layout.overlayCovers };
+    return { size: layout.size, overlayCovers: layout.overlayCovers, ...layout.movedOver === void 0 ? {} : { movedOver: layout.movedOver } };
   },
   async render(diagram, theme, document) {
     const layout = await layoutFlow(diagram);
-    return { svg: renderFlowSvg(diagram, layout, theme, document), size: layout.size, overlayCovers: layout.overlayCovers };
+    return { svg: renderFlowSvg(diagram, layout, theme, document), size: layout.size, overlayCovers: layout.overlayCovers, ...layout.movedOver === void 0 ? {} : { movedOver: layout.movedOver } };
   },
   lint: lintFlow,
   summarize: summarizeFlow,
@@ -50710,7 +51044,7 @@ function parseClose(line5, state) {
 var TASK_OPTIONS2 = ["score", "actors", "sub"];
 var TASK_SYNTAX = 'A task is: task "Name" score=4 actors="Customer, Support" sub="A second line"';
 var SCORE_HINT = `Use a whole number from 1 to 5: 1 is ${SCORE_NAMES[1]}, 3 is ${SCORE_NAMES[3]}, 5 is ${SCORE_NAMES[5]}.`;
-var NUMBER2 = /^-?\d+(?:\.\d+)?$/;
+var NUMBER3 = /^-?\d+(?:\.\d+)?$/;
 var textOf2 = (token) => token.kind === "word" || token.kind === "string" ? token.text : "";
 function spanInString(token, offset, length) {
   const isPlain = token.kind === "string" && token.length === token.text.length + 2;
@@ -50723,8 +51057,8 @@ function readScore(option2, at3, state) {
   }
   const text5 = textOf2(option2.valueToken);
   const score = asScore(Number(text5));
-  if (score !== null && NUMBER2.test(text5)) return score;
-  const message2 = !NUMBER2.test(text5) ? `The score "${text5}" is not a number` : text5.includes(".") ? `The score ${text5} is not a whole number` : `The score ${text5} is outside 1 to 5`;
+  if (score !== null && NUMBER3.test(text5)) return score;
+  const message2 = !NUMBER3.test(text5) ? `The score "${text5}" is not a number` : text5.includes(".") ? `The score ${text5} is not a whole number` : `The score ${text5} is outside 1 to 5`;
   state.report.push(errorAt(DIAGNOSTIC_CODES.journeyBadScore, message2, option2.valueToken, SCORE_HINT));
   return null;
 }
@@ -54375,8 +54709,8 @@ function placeTidy(topics2, boxes2, direction) {
   const rootSize = growthSize(boxes2[0], direction);
   const centres = topics2.map((topic, index2) => {
     const size = growthSize(boxes2[index2], direction);
-    const grown4 = topic.depth === 0 ? rootSize / 2 : rootSize + distances[topic.depth] + size / 2;
-    return direction === "right" ? { x: grown4, y: stacked[index2] } : { x: stacked[index2], y: grown4 };
+    const grown5 = topic.depth === 0 ? rootSize / 2 : rootSize + distances[topic.depth] + size / 2;
+    return direction === "right" ? { x: grown5, y: stacked[index2] } : { x: stacked[index2], y: grown5 };
   });
   return { centres, directions: centres.map(() => null) };
 }
@@ -56655,7 +56989,7 @@ function emitPie(plan) {
 // ../../packages/diagrams/src/kinds/pie/mermaid-parse.ts
 var TITLE2 = /^title\s+(.*)$/i;
 var DATA = /^"([^"]*)"\s*:\s*(.*)$/;
-var NUMBER3 = /^\d+(?:\.\d+)?$/;
+var NUMBER4 = /^\d+(?:\.\d+)?$/;
 var spanOf26 = (line5, text5) => ({ line: line5.number, column: line5.text.indexOf(text5) + 1 || 1, length: Math.max(1, text5.length) });
 function readHeaderRest2(ctx) {
   const header = ctx.prepared.header;
@@ -56672,7 +57006,7 @@ function readSlice(ctx, line5, text5, match) {
     reportUnreadable(ctx, span, `The negative value ${number4.slice(0, 20)}`, "A pie chart shares a whole, so a value cannot go below zero. Mermaid refuses it too: leave it out, or draw a bar chart.");
     return null;
   }
-  if (!NUMBER3.test(number4) || Number(number4) > PIE_LIMITS.maxValue) {
+  if (!NUMBER4.test(number4) || Number(number4) > PIE_LIMITS.maxValue) {
     reportUnreadable(ctx, span, `The value "${number4.slice(0, 20)}" of a slice`, `A value is a plain number such as 42 or 12.5, no larger than ${PIE_LIMITS.maxValue}.`);
     return null;
   }
@@ -56810,7 +57144,7 @@ function parsePieHeader(line5, state) {
 
 // ../../packages/diagrams/src/kinds/pie/parse-slice.ts
 var SLICE_HINT = 'A slice is: slice "Direct" 42 tone=blue icon=lucide:globe. The number goes right after the name, and tone= and icon= are optional.';
-var NUMBER4 = /^\d+(?:\.\d+)?$/;
+var NUMBER5 = /^\d+(?:\.\d+)?$/;
 function takeLexerError(report3, line5, from, to, char) {
   const index2 = report3.findIndex((entry2) => entry2.code === DIAGNOSTIC_CODES.syntax && entry2.line === line5 && entry2.column >= from && entry2.column <= to && entry2.message === `Unexpected character "${char}"`);
   return index2 === -1 ? void 0 : report3.splice(index2, 1)[0];
@@ -56836,7 +57170,7 @@ function readValue2(cursor, state, name2, line5) {
     state.report.push(errorAt(DIAGNOSTIC_CODES.syntax, "The value of a slice is a number, not text", next, 'Write it without quotes: slice "Direct" 42'));
     return null;
   }
-  if (next?.kind !== "word" || !NUMBER4.test(next.text)) {
+  if (next?.kind !== "word" || !NUMBER5.test(next.text)) {
     reportNotANumber(cursor, state, line5);
     return null;
   }
@@ -57370,8 +57704,8 @@ function pointToneOf(diagram, point) {
 var M23 = QUADRANT_METRICS;
 var DOT_HALF = M23.dotRadius + M23.dotRing / 2;
 function plotWidthFor(pointCount2) {
-  const grown4 = M23.plotWidth + M23.growPerPoint * Math.max(0, pointCount2 - M23.growAfter);
-  return evenFloor(Math.min(M23.maxPlotWidth, grown4));
+  const grown5 = M23.plotWidth + M23.growPerPoint * Math.max(0, pointCount2 - M23.growAfter);
+  return evenFloor(Math.min(M23.maxPlotWidth, grown5));
 }
 function centerOfPoint(point, plot) {
   const width = plot.width - M23.pointInset * 2;
@@ -57769,7 +58103,7 @@ function parseQuadrantHeader(line5, state) {
 
 // ../../packages/diagrams/src/kinds/quadrant/parse-point.ts
 var POINT_HINT = 'A point is: point "Dark mode" x=0.2 y=0.8 tone=blue icon=lucide:moon. x runs across and y runs up, both from 0 to 1.';
-var NUMBER5 = /^\d+(?:\.\d+)?$/;
+var NUMBER6 = /^\d+(?:\.\d+)?$/;
 var spanOf28 = (token) => ({ line: token.line, column: token.column, length: token.length });
 function rescaleHint(name2, value) {
   const direction = name2 === "x" ? "across, 0 at the left and 1 at the right" : "up, 0 at the bottom and 1 at the top";
@@ -57779,7 +58113,7 @@ function rescaleHint(name2, value) {
 }
 function readCoordinate(option2, name2, state) {
   if (option2 === void 0) return void 0;
-  if (!NUMBER5.test(option2.value)) {
+  if (!NUMBER6.test(option2.value)) {
     state.report.push(errorAt(DIAGNOSTIC_CODES.badOptionValue, `${name2}= must be a number from 0 to 1, not "${option2.value}"`, option2.valueToken, `Write a number such as ${name2}=0.35. ${rescaleHint(name2, 0)}`));
     return null;
   }
@@ -57813,7 +58147,7 @@ function parsePoint(cursor, state, line5) {
   }
   const label = readPointLabel(cursor, state, line5);
   const ahead = cursor.peek();
-  if (ahead?.kind === "word" && NUMBER5.test(ahead.text)) {
+  if (ahead?.kind === "word" && NUMBER6.test(ahead.text)) {
     const span = cursor.remainingSpan();
     if (span !== null) state.report.push(errorAt(DIAGNOSTIC_CODES.syntax, "The position is written as x= and y=, not as bare numbers", span, `Name each value so the two axes cannot be swapped. ${POINT_HINT}`));
     return;
@@ -58589,7 +58923,7 @@ var spanOf29 = (line5) => ({ line: line5.number, column: line5.text.length - lin
 var MOST_ITEMS = (RADAR_LIMITS.maxAxes + RADAR_LIMITS.maxSeries) * 4;
 var AXIS_ITEM = /^(?<id>[^\s[\]{},"]+)\s*(?:\[\s*"(?<label>[^"]*)"\s*\])?$/;
 var CURVE_ITEM = /^(?<id>[^\s[\]{},"]+)\s*(?:\[\s*"(?<label>[^"]*)"\s*\])?\s*\{(?<values>[^{}]*)\}$/;
-var NUMBER6 = /^[+-]?\d+(?:\.\d+)?$/;
+var NUMBER7 = /^[+-]?\d+(?:\.\d+)?$/;
 function splitItems(text5) {
   const items2 = [];
   let depth = 0;
@@ -58616,7 +58950,7 @@ function labelOf3(ctx, raw, span) {
 function readScores(text5) {
   const parts = text5.split(",").map((part) => part.trim()).filter((part) => part !== "");
   if (parts.length === 0) return null;
-  if (parts.every((part) => NUMBER6.test(part))) return { ordered: parts.map(Number), keyed: null };
+  if (parts.every((part) => NUMBER7.test(part))) return { ordered: parts.map(Number), keyed: null };
   const keyed = parts.map((part) => /^(?<axis>[^\s:]+)\s*:\s*(?<value>[+-]?\d+(?:\.\d+)?)$/.exec(part)?.groups);
   if (keyed.some((groups) => groups === void 0)) return null;
   return { ordered: null, keyed: keyed.map((groups) => ({ axis: groups?.["axis"] ?? "", value: Number(groups?.["value"]) })) };
@@ -58625,7 +58959,7 @@ function readSetting(ctx, text5, span, settings) {
   const match = /^(max|min|graticule|ticks|showLegend)\s+(\S+)\s*$/.exec(text5);
   if (match === null) return false;
   const [, word2, value = ""] = match;
-  if ((word2 === "max" || word2 === "min" || word2 === "ticks") && !NUMBER6.test(value)) {
+  if ((word2 === "max" || word2 === "min" || word2 === "ticks") && !NUMBER7.test(value)) {
     reportUnreadable(ctx, span, `The line "${text5}"`, `${word2} takes a number, such as ${word2} 5.`);
   } else if (word2 === "max") settings.max = Number(value);
   else if (word2 === "min") settings.min = Number(value);
@@ -60982,7 +61316,7 @@ function emitSankey(plan) {
 }
 
 // ../../packages/diagrams/src/kinds/sankey/mermaid-read.ts
-var NUMBER7 = /^\d+(?:\.\d+)?$/;
+var NUMBER8 = /^\d+(?:\.\d+)?$/;
 var CSV_HEADER = /^source\s*,\s*target\s*,\s*value$/i;
 var spanOf33 = (line5, text5) => ({ line: line5.number, column: line5.text.indexOf(text5) + 1 || 1, length: Math.max(1, text5.length) });
 function splitFields(text5) {
@@ -61021,7 +61355,7 @@ function readFlow(ctx, line5, text5) {
     return null;
   }
   const [source = "", target = "", amount = ""] = fields;
-  if (/^-\d/.test(amount) || !NUMBER7.test(amount) || Number(amount) > MAX_VALUE) {
+  if (/^-\d/.test(amount) || !NUMBER8.test(amount) || Number(amount) > MAX_VALUE) {
     reportUnreadable(ctx, span, `The amount "${amount.slice(0, 20)}" of a flow`, `An amount is a plain number such as 120 or 12.5, above zero and no larger than ${MAX_VALUE}.`);
     return null;
   }
@@ -61132,14 +61466,14 @@ function nodeIndex(state, label, at3) {
 
 // ../../packages/diagrams/src/kinds/sankey/parse-flow.ts
 var FLOW_HINT = 'A flow is: "Edge" -> "API gateway" : 12000 tone=red. Names are in double quotes, and the amount is plain digits.';
-var NUMBER8 = /^\d+(?:\.\d+)?$/;
+var NUMBER9 = /^\d+(?:\.\d+)?$/;
 var spanOf34 = (token) => ({ line: token.line, column: token.column, length: token.length });
 function readAmount(token, at3, report3) {
   if (token === null || token.kind !== "word" && token.kind !== "string") {
     report3.push(errorAt(DIAGNOSTIC_CODES.syntax, "A flow needs an amount after the colon", token ?? at3, FLOW_HINT));
     return null;
   }
-  if (!NUMBER8.test(token.text)) {
+  if (!NUMBER9.test(token.text)) {
     report3.push(errorAt(DIAGNOSTIC_CODES.badOptionValue, `"${token.text}" is not an amount`, token, 'Write the amount as plain digits, such as 1200 or 12.5, with no sign, separator, or unit. Put the unit on the header: unit="req/s".'));
     return null;
   }
@@ -64340,7 +64674,7 @@ function reachOutline(outline2, point, into) {
 // ../../packages/diagrams/src/kinds/state/layout/regions.ts
 function arrangeRegions(composites, regions, direction, stripOf) {
   const isStacked = direction === "right" || direction === "left";
-  const stretched = [];
+  const stretched2 = [];
   const dividers = [];
   for (const composite of composites) {
     const own2 = regions.filter((region) => region.parent === composite.id);
@@ -64352,7 +64686,7 @@ function arrangeRegions(composites, regions, direction, stripOf) {
     const top = rect.y + (sorted[0] === void 0 ? 0 : sorted[0].rect.y - rect.y);
     const bottom = rect.y + rect.height - GROUP_METRICS.paddingBottom - stripOf(composite.id);
     sorted.forEach((region, index2) => {
-      stretched.push(isStacked ? { ...region, rect: { ...region.rect, x: left, width: right - left } } : { ...region, rect: { ...region.rect, y: top, height: Math.max(region.rect.height, bottom - top) } });
+      stretched2.push(isStacked ? { ...region, rect: { ...region.rect, x: left, width: right - left } } : { ...region, rect: { ...region.rect, y: top, height: Math.max(region.rect.height, bottom - top) } });
       const next = sorted[index2 + 1];
       if (next === void 0) return;
       if (isStacked) {
@@ -64364,11 +64698,11 @@ function arrangeRegions(composites, regions, direction, stripOf) {
       }
     });
   }
-  return { regions: stretched, dividers };
+  return { regions: stretched2, dividers };
 }
 
 // ../../packages/diagrams/src/kinds/state/layout/size.ts
-var NONE2 = { width: 0, height: 0, labelLines: [], descriptionLines: [], isShortened: false, isVertical: false };
+var NONE3 = { width: 0, height: 0, labelLines: [], descriptionLines: [], isShortened: false, isVertical: false };
 var widest8 = (lines, role) => lines.reduce((max, line5) => Math.max(max, measureRole(line5, role)), 0);
 function cardTextLeft(node3) {
   return node3.icon === null ? NODE_METRICS.paddingX : NODE_METRICS.chipInset + NODE_METRICS.chipSize + NODE_METRICS.chipGap;
@@ -64405,13 +64739,13 @@ function choiceTextRight(node3) {
   return node3.icon === null ? NODE_METRICS.pillPaddingX : NODE_METRICS.paddingX;
 }
 function sizeChoice(node3) {
-  if (node3.label === "") return { ...NONE2, width: STATE_METRICS.choiceSize, height: STATE_METRICS.choiceSize };
+  if (node3.label === "") return { ...NONE3, width: STATE_METRICS.choiceSize, height: STATE_METRICS.choiceSize };
   const left = choiceTextLeft(node3);
   const right = choiceTextRight(node3);
   const text5 = fitText(node3.label, "label", NODE_METRICS.maxWidth - left - right, NODE_METRICS.hardMaxWidth - left - right, STATE_METRICS.choiceMaxLines);
   const height = Math.ceil(Math.max(NODE_METRICS.minHeight, NODE_METRICS.paddingY * 2 + text5.lines.length * TYPE_ROLES.label.lineHeight));
   return {
-    ...NONE2,
+    ...NONE3,
     width: Math.ceil(Math.max(height, left + widest8(text5.lines, "label") + right)),
     height,
     labelLines: text5.lines,
@@ -64421,7 +64755,7 @@ function sizeChoice(node3) {
 function sizeBar(degree, direction) {
   const length = Math.min(STATE_METRICS.barMaxLength, Math.max(STATE_METRICS.barMinLength, degree * STATE_METRICS.barPerTransition + STATE_METRICS.barPadding * 2));
   const isVertical4 = direction === "right" || direction === "left";
-  return { ...NONE2, width: isVertical4 ? STATE_METRICS.barThickness : length, height: isVertical4 ? length : STATE_METRICS.barThickness, isVertical: isVertical4 };
+  return { ...NONE3, width: isVertical4 ? STATE_METRICS.barThickness : length, height: isVertical4 ? length : STATE_METRICS.barThickness, isVertical: isVertical4 };
 }
 function degreeOf(diagram, id) {
   let entering = 0;
@@ -64435,11 +64769,11 @@ function degreeOf(diagram, id) {
 function sizeNodeBox(diagram, node3, direction) {
   switch (node3.kind) {
     case "start":
-      return { ...NONE2, width: STATE_METRICS.startSize, height: STATE_METRICS.startSize };
+      return { ...NONE3, width: STATE_METRICS.startSize, height: STATE_METRICS.startSize };
     case "end":
-      return { ...NONE2, width: STATE_METRICS.endSize, height: STATE_METRICS.endSize };
+      return { ...NONE3, width: STATE_METRICS.endSize, height: STATE_METRICS.endSize };
     case "history":
-      return { ...NONE2, width: STATE_METRICS.historySize, height: STATE_METRICS.historySize, labelLines: [node3.label] };
+      return { ...NONE3, width: STATE_METRICS.historySize, height: STATE_METRICS.historySize, labelLines: [node3.label] };
     case "choice":
       return sizeChoice(node3);
     case "fork":
@@ -70289,7 +70623,7 @@ function outlineTreemap(diagram) {
 
 // ../../packages/diagrams/src/kinds/treemap/read-values.ts
 var textOf6 = (token) => token.kind === "word" || token.kind === "string" ? token.text : "";
-var NUMBER9 = /^\d+(?:\.\d+)?$/;
+var NUMBER10 = /^\d+(?:\.\d+)?$/;
 var DELTA = /^([+-]?)(\d+(?:\.\d+)?)(%?)$/;
 function readItemValue(token, at3, report3) {
   const text5 = token === null ? "" : textOf6(token);
@@ -70297,7 +70631,7 @@ function readItemValue(token, at3, report3) {
     report3.push(errorAt(DIAGNOSTIC_CODES.syntax, "An item needs a value after its label", token ?? at3, 'Write the value right after the label, with no quotes: item "Name" 120. Put the unit on the header: unit="MB".'));
     return null;
   }
-  if (!NUMBER9.test(text5)) {
+  if (!NUMBER10.test(text5)) {
     report3.push(errorAt(DIAGNOSTIC_CODES.badOptionValue, `"${text5}" is not a number`, token, 'Write the value as plain digits, such as 1200 or 12.5. Put the unit on the header (unit="MB") and not after the number.'));
     return null;
   }
@@ -71927,7 +72261,7 @@ var VENN_LIMITS = {
   warnItems: 24,
   warnRegionItems: 6
 };
-var NUMBER10 = /^\d+(?:\.\d+)?$/;
+var NUMBER11 = /^\d+(?:\.\d+)?$/;
 
 // ../../packages/diagrams/src/kinds/venn/check.ts
 function checkVennBudget(diagram, at3) {
@@ -72652,24 +72986,24 @@ function planVenn(ir, ctx) {
   const order = sets.map((set2) => set2.id);
   const overlaps12 = [];
   const named = /* @__PURE__ */ new Set();
-  for (const union2 of ir.unions) {
-    const unknown2 = union2.names.filter((name2) => !ids.has(name2));
-    const members2 = order.filter((id) => union2.names.some((name2) => ids.get(name2) === id));
+  for (const union3 of ir.unions) {
+    const unknown2 = union3.names.filter((name2) => !ids.has(name2));
+    const members2 = order.filter((id) => union3.names.some((name2) => ids.get(name2) === id));
     if (unknown2.length > 0 || members2.length < 2) {
       const why = unknown2.length > 0 ? `names ${unknown2.map((name2) => `"${name2}"`).join(", ")}, which no set line declares` : "names fewer than two different sets";
-      ctx.reporter.add(DIAGNOSTIC_CODES.mermaidDroppedMeaning, union2.span, `The union on this line ${why}, so it and its text lines were dropped.`, "Declare every set with a set line before the union, and name two or more of them.", "bad-union");
+      ctx.reporter.add(DIAGNOSTIC_CODES.mermaidDroppedMeaning, union3.span, `The union on this line ${why}, so it and its text lines were dropped.`, "Declare every set with a set line before the union, and name two or more of them.", "bad-union");
       continue;
     }
     const key = members2.join("+");
-    if (union2.label !== null && named.has(key)) {
-      ctx.reporter.add(DIAGNOSTIC_CODES.mermaidDuplicateDropped, union2.span, `A second name for the overlap of ${members2.join(", ")} was dropped; its text lines are kept.`, "Name each overlap once.", "duplicate-union");
-    } else if (union2.label !== null) {
+    if (union3.label !== null && named.has(key)) {
+      ctx.reporter.add(DIAGNOSTIC_CODES.mermaidDuplicateDropped, union3.span, `A second name for the overlap of ${members2.join(", ")} was dropped; its text lines are kept.`, "Name each overlap once.", "duplicate-union");
+    } else if (union3.label !== null) {
       named.add(key);
-      overlaps12.push({ ids: members2, text: union2.label, size: union2.size, origin: union2.span.line });
-    } else if (union2.size !== null) {
-      ctx.reporter.add(DIAGNOSTIC_CODES.mermaidDroppedMeaning, union2.span, `The size of the overlap of ${members2.join(", ")} was dropped, because the overlap has no name to write it with.`, 'Give the union a name, as in union A,B["Shared"]:8, to keep its size.', "unnamed-size");
+      overlaps12.push({ ids: members2, text: union3.label, size: union3.size, origin: union3.span.line });
+    } else if (union3.size !== null) {
+      ctx.reporter.add(DIAGNOSTIC_CODES.mermaidDroppedMeaning, union3.span, `The size of the overlap of ${members2.join(", ")} was dropped, because the overlap has no name to write it with.`, 'Give the union a name, as in union A,B["Shared"]:8, to keep its size.', "unnamed-size");
     }
-    for (const text5 of union2.texts) items2.push({ ids: members2, text: text5.label, size: null, origin: text5.span.line });
+    for (const text5 of union3.texts) items2.push({ ids: members2, text: text5.label, size: null, origin: text5.span.line });
   }
   for (const style of ir.styles) {
     const isOneSet = style.targets.length === 1 && ids.has(style.targets[0] ?? "");
@@ -72715,10 +73049,10 @@ function readLine4(ctx, line5, state) {
     state.holder = { texts: read.texts };
     return;
   }
-  const union2 = UNION.exec(text5)?.groups;
-  if (union2 !== void 0) {
-    const label = union2["label"] === void 0 ? null : labelOf5(ctx, union2["label"], "", span) || null;
-    const read = { names: namesOf(union2["names"] ?? ""), label, size: sizeOf(ctx, union2["size"], span), texts: [], span };
+  const union3 = UNION.exec(text5)?.groups;
+  if (union3 !== void 0) {
+    const label = union3["label"] === void 0 ? null : labelOf5(ctx, union3["label"], "", span) || null;
+    const read = { names: namesOf(union3["names"] ?? ""), label, size: sizeOf(ctx, union3["size"], span), texts: [], span };
     state.unions.push(read);
     state.holder = { texts: read.texts };
     return;
@@ -72812,7 +73146,7 @@ var spanOf45 = (token) => ({ line: token.line, column: token.column, length: tok
 var oneLine11 = (text5) => text5.replace(/\s+/g, " ").trim();
 function readSize(option2, state) {
   if (option2 === void 0) return null;
-  if (!NUMBER10.test(option2.value)) {
+  if (!NUMBER11.test(option2.value)) {
     state.report.push(errorAt(DIAGNOSTIC_CODES.badOptionValue, `size= must be a number, not "${option2.value}"`, option2.valueToken, "Write a count or a share without a sign or a unit, such as size=30 or size=2.5."));
     return null;
   }
@@ -73354,12 +73688,12 @@ function crosses4(segment2, rect) {
   }
   return true;
 }
-var grown3 = (rect, margin) => ({ x: rect.x - margin, y: rect.y - margin, width: rect.width + margin * 2, height: rect.height + margin * 2 });
+var grown4 = (rect, margin) => ({ x: rect.x - margin, y: rect.y - margin, width: rect.width + margin * 2, height: rect.height + margin * 2 });
 function isFree2(rect, request, plot, obstacles, placed, lines) {
   if (!isWithin2(rect, plot, M37.edgeInset)) return false;
   if (obstacles.some((obstacle, index2) => index2 !== request.own && overlaps11(rect, obstacle, M37.keepOff))) return false;
   if (placed.some((other) => overlaps11(rect, other, M37.keepOff))) return false;
-  const padded = grown3(rect, 2);
+  const padded = grown4(rect, 2);
   return !lines.hard.some((segment2) => crosses4(segment2, padded)) && !lines.soft.some((segment2) => crosses4(segment2, padded));
 }
 var ATTEMPTS2 = [
@@ -74139,7 +74473,7 @@ var wardleyMermaid = defineMermaidSupport({
 });
 
 // ../../packages/diagrams/src/kinds/wardley/parse-values.ts
-var NUMBER11 = /^\d+(?:\.\d+)?$/;
+var NUMBER12 = /^\d+(?:\.\d+)?$/;
 var spanOf47 = (token) => ({ line: token.line, column: token.column, length: token.length });
 var MEANING2 = {
   visibility: "visibility= runs up the map, 0 at the bottom (invisible to the user) and 1 at the top (what the user sees)",
@@ -74154,7 +74488,7 @@ function rescaleHint2(name2, value) {
   return `${meaning}. Write 0.8, not 80.`;
 }
 function readUnitText(text5, token, name2, state) {
-  if (!NUMBER11.test(text5)) {
+  if (!NUMBER12.test(text5)) {
     state.report.push(errorAt(DIAGNOSTIC_CODES.badOptionValue, `${name2} must be a number from 0 to 1, not "${text5}"`, token, `Write a number such as 0.35. ${rescaleHint2(name2, 0)}`));
     return null;
   }
@@ -74214,7 +74548,7 @@ function choose2(option2, values, what, state) {
 }
 function rejectBareNumbers(cursor, state, kind) {
   const ahead = cursor.peek();
-  if (ahead?.kind !== "word" || !NUMBER11.test(ahead.text)) return false;
+  if (ahead?.kind !== "word" || !NUMBER12.test(ahead.text)) return false;
   const span = cursor.remainingSpan();
   if (span !== null) state.report.push(errorAt(DIAGNOSTIC_CODES.syntax, "The place is written as visibility= and evolution=, not as bare numbers", span, `Name each value so the two cannot be swapped. ${hintFor(kind)}`));
   return true;
@@ -75390,7 +75724,7 @@ function emitXychart(plan) {
 }
 
 // ../../packages/diagrams/src/kinds/xychart/mermaid-read.ts
-var NUMBER12 = /^-?\d+(?:\.\d+)?$/;
+var NUMBER13 = /^-?\d+(?:\.\d+)?$/;
 var AXIS_REST = /^\s*(?:"([^"]*)"|([A-Za-z_][^\s[]*))?\s*(?:\[(.*)\]|(-?\d+(?:\.\d+)?)\s*-->\s*(-?\d+(?:\.\d+)?))?\s*$/;
 var PLOT_REST = /^\s*(?:"([^"]*)"\s*)?\[(.*)\]\s*$/;
 var spanOf48 = (line5, text5) => ({ line: line5.number, column: line5.text.indexOf(text5) + 1 || 1, length: Math.max(1, text5.length) });
@@ -75437,7 +75771,7 @@ function readXychart(ctx) {
     } else if (plot !== null) {
       const parsed = PLOT_REST.exec(plot[2] ?? "");
       const values = parsed === null ? [] : splitItems2(parsed[2] ?? "");
-      if (parsed === null || values.some((value) => !NUMBER12.test(value))) unreadable3(span, text5, "A plot is written bar [1, 2, 3] or line [1, 2, 3], with plain numbers: no units, no thousands separators, no exponents.");
+      if (parsed === null || values.some((value) => !NUMBER13.test(value))) unreadable3(span, text5, "A plot is written bar [1, 2, 3] or line [1, 2, 3], with plain numbers: no units, no thousands separators, no exponents.");
       else series.push({ kind: (plot[1] ?? "").toLowerCase() === "bar" ? "bar" : "line", name: parsed[1] === void 0 ? null : label(parsed[1], span) || null, values, span });
     } else {
       unreadable3(span, text5, 'A chart line is title "Text", x-axis, y-axis, bar [..], or line [..].');
@@ -75506,7 +75840,7 @@ function outlineXychart(diagram) {
 }
 
 // ../../packages/diagrams/src/kinds/xychart/read.ts
-var NUMBER13 = /^\d+(?:\.\d+)?$/;
+var NUMBER14 = /^\d+(?:\.\d+)?$/;
 var NUMBER_HINT = 'Write plain digits such as 42 or 12.5, with no thousands mark, unit, or quotes. Put the unit on the axis: y "Latency" unit="ms".';
 var spanOf49 = (token) => ({ line: token.line, column: token.column, length: token.length });
 function takeLexerError2(report3, line5, column, char) {
@@ -75523,7 +75857,7 @@ function dropBracketErrors(report3, line5) {
   takeAll(report3, line5, "]");
 }
 function readNumber(token, state, what, at3) {
-  if (token === null || token.kind !== "word" || !NUMBER13.test(token.text)) {
+  if (token === null || token.kind !== "word" || !NUMBER14.test(token.text)) {
     const found = token === null ? "" : token.kind === "string" ? ", found text" : `, found ${token.kind === "word" ? `"${token.text}"` : "something else"}`;
     state.report.push(errorAt(DIAGNOSTIC_CODES.syntax, `Expected ${what}${found}`, token ?? at3, NUMBER_HINT));
     return null;
@@ -76532,6 +76866,74 @@ function outlineDiagram(diagram) {
   return moduleOf(diagram).outline(diagram);
 }
 
+// ../../packages/diagrams/src/view/fragment.ts
+var FORMAT = "deflate-raw";
+var CHUNK = 32768;
+function toBase64Url(bytes) {
+  let binary = "";
+  for (let start2 = 0; start2 < bytes.length; start2 += CHUNK) binary += String.fromCharCode(...bytes.subarray(start2, start2 + CHUNK));
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+function fromBase64Url(text5) {
+  if (!/^[A-Za-z0-9_-]*$/.test(text5) || text5.length % 4 === 1) return null;
+  const binary = atob(text5.replaceAll("-", "+").replaceAll("_", "/"));
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+async function collect(stream) {
+  const parts = [];
+  const reader = stream.getReader();
+  for (let read = await reader.read(); !read.done; read = await reader.read()) parts.push(read.value);
+  return join(parts);
+}
+function join(parts) {
+  const out = new Uint8Array(parts.reduce((sum2, part) => sum2 + part.length, 0));
+  let at3 = 0;
+  for (const part of parts) {
+    out.set(part, at3);
+    at3 += part.length;
+  }
+  return out;
+}
+function streamOf(bytes) {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    }
+  });
+}
+async function encodeViewFragment(source) {
+  const packed = await collect(streamOf(new TextEncoder().encode(source)).pipeThrough(new CompressionStream(FORMAT)));
+  return `${VIEW_LINKS.prefix}${toBase64Url(packed)}`;
+}
+async function decodeViewFragment(fragment) {
+  const whole2 = fragment.startsWith("#") ? fragment.slice(1) : fragment;
+  const text5 = whole2.includes("&") ? whole2.slice(0, whole2.indexOf("&")) : whole2;
+  if (!text5.startsWith(VIEW_LINKS.prefix)) return err("not-a-view-link");
+  const packed = fromBase64Url(text5.slice(VIEW_LINKS.prefix.length));
+  if (packed === null || packed.length === 0) return err("damaged");
+  const parts = [];
+  let size = 0;
+  const reader = streamOf(packed).pipeThrough(new DecompressionStream(FORMAT)).getReader();
+  try {
+    for (let read = await reader.read(); !read.done; read = await reader.read()) {
+      size += read.value.length;
+      if (size > VIEW_LINKS.maxSourceBytes) {
+        await reader.cancel();
+        return err("too-large");
+      }
+      parts.push(read.value);
+    }
+  } catch {
+    return err("damaged");
+  }
+  try {
+    return ok(new TextDecoder("utf-8", { fatal: true }).decode(join(parts)));
+  } catch {
+    return err("damaged");
+  }
+}
+
 // ../../packages/diagrams/src/services/diagram-id.ts
 var DIAGRAM_ID_ATTRIBUTE = "data-plotwork-id";
 var DIAGRAM_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
@@ -76658,9 +77060,40 @@ function withoutSource(status, message2, next, from, svg) {
   };
 }
 var NO_SOURCE_NEXT = "Look for the source where the picture came from: a diagram fence in the Markdown file that shows it, or a .diagram file in the repository. If there is none, rebuild the diagram from picture (its title, outline, and labels), call draw_diagram, and from now on save with embedSource true so the file carries its source.";
+var VIEW_LINK_NEXT = "A view link holds the drawing in the link and is saved nowhere. To keep it in the person's account or organisation, call publish_diagram with this source (the hosted server has it); to change it first, edit the source and call draw_diagram.";
+function viewFragmentOf(url2) {
+  const at3 = url2.indexOf("#");
+  if (at3 < 0) return null;
+  const fragment = url2.slice(at3 + 1);
+  const page = url2.slice(0, at3).split("?")[0] ?? "";
+  return fragment.startsWith(VIEW_LINKS.prefix) && page.replace(/\/$/, "").endsWith(VIEW_LINKS.path) ? fragment : null;
+}
+async function readViewLink(fragment) {
+  const decoded = await decodeViewFragment(fragment);
+  if (!decoded.ok) {
+    const message2 = decoded.error === "too-large" ? "The view link holds more than a diagram may." : "The view link is damaged: part of it is missing or changed.";
+    return withoutSource("damaged", message2, "Ask for the whole link again, copied from where it was handed out, or for the source itself.", "url", null);
+  }
+  const source = decoded.value;
+  const parsed = parseDiagram(source);
+  return {
+    status: "read",
+    hasSource: true,
+    source,
+    kind: parsed.ok ? parsed.value.kind : guessKind(source),
+    id: null,
+    from: "url",
+    validation: parsed.ok ? { valid: true, errors: [], summary: summarizeDiagram(parsed.value) } : { valid: false, errors: parsed.error.map(diagnosticToDto), summary: null },
+    picture: null,
+    message: parsed.ok ? `Read the source out of the view link (${source.length} characters). Nothing was fetched: the link holds it.` : `Read the source out of the view link, but it has ${parsed.error.length} ${parsed.error.length === 1 ? "error" : "errors"}.`,
+    next: parsed.ok ? VIEW_LINK_NEXT : `Fix the errors using each line, column, and hint, then call draw_diagram with the source. ${VIEW_LINK_NEXT}`
+  };
+}
 async function readDiagram(input2, deps = {}) {
   const from = input2.url === void 0 ? "text" : "url";
   let svg = input2.svg ?? "";
+  const fragment = input2.url === void 0 ? null : viewFragmentOf(input2.url);
+  if (fragment !== null) return readViewLink(fragment);
   if (input2.url !== void 0) {
     const fetched = await fetchDiagramLink(input2.url, deps.fetch);
     if (!fetched.ok) return withoutSource(fetched.status, fetched.message, fetched.status === "refused" ? "Send the link of a hosted Plotwork picture as it was published, or send the text of the SVG as svg." : "Check the link, or send the text of the SVG as svg.", from, null);
@@ -77192,8 +77625,8 @@ function outlineDiagramSource(source) {
 }
 
 // ../../packages/diagrams/src/lint/lint-diagram.ts
-function lintDiagram(diagram, size, overlayCovers = []) {
-  return moduleOf(diagram).lint(diagram, { size, overlayCovers });
+function lintDiagram(diagram, size, overlayCovers = [], movedOver) {
+  return moduleOf(diagram).lint(diagram, { size, overlayCovers, ...movedOver === void 0 ? {} : { movedOver } });
 }
 
 // ../../packages/diagrams/src/lint/icon-art.ts
@@ -77430,7 +77863,7 @@ async function renderPairDetailed(source, idPrefix, brand = null) {
     warnings: [
       ...unknownIconWarnings(source),
       ...secretWarnings(source),
-      ...lintDiagram(parsed.value, light.size, light.overlayCovers),
+      ...lintDiagram(parsed.value, light.size, light.overlayCovers, light.movedOver),
       ...iconArtWarnings([.../* @__PURE__ */ new Set([...light.missingIcons, ...dark.missingIcons])].sort(), source)
     ]
   };
@@ -77440,14 +77873,14 @@ async function renderPairDetailed(source, idPrefix, brand = null) {
 async function renderDiagramSource(input2, brand = null) {
   const parsed = parseDiagram(input2.source);
   if (!parsed.ok) return err(parsed.error);
-  const { svg, size, overlayCovers, missingIcons } = await renderDiagramDetailed(parsed.value, {
+  const { svg, size, overlayCovers, movedOver, missingIcons } = await renderDiagramDetailed(parsed.value, {
     scheme: input2.scheme,
     ...input2.theme === void 0 ? {} : { theme: input2.theme },
     brand,
     ...input2.idPrefix === void 0 ? {} : { idPrefix: input2.idPrefix },
     ...input2.embedSource ? { source: input2.source } : {}
   });
-  return ok({ svg, scheme: input2.scheme, size, warnings: [...unknownIconWarnings(input2.source), ...secretWarnings(input2.source), ...lintDiagram(parsed.value, size, overlayCovers), ...iconArtWarnings(missingIcons, input2.source)].map(diagnosticToDto) });
+  return ok({ svg, scheme: input2.scheme, size, warnings: [...unknownIconWarnings(input2.source), ...secretWarnings(input2.source), ...lintDiagram(parsed.value, size, overlayCovers, movedOver), ...iconArtWarnings(missingIcons, input2.source)].map(diagnosticToDto) });
 }
 
 // ../../packages/diagrams/src/services/search-icon-names.ts
@@ -78087,7 +78520,7 @@ var DefaultsSchema = external_exports.strictObject({
   icons: external_exports.enum(ICON_MODES).optional().describe("icons= on every header that takes it: auto gives an item the icon its label names, off keeps items plain."),
   legend: external_exports.enum(LEGEND_VALUES).optional().describe("legend= on every header that takes it: on (the default) draws the legend of what the picture uses, centred; left or right aligns it; off draws none."),
   legendparts: external_exports.union([external_exports.enum(["all", "basic"]), external_exports.array(external_exports.enum(LEGEND_SECTIONS)).min(1).max(LEGEND_SECTIONS.length)]).optional().describe('legendparts= on every header that takes it: which parts the legend shows, "all", "basic" (every part but the icons), or a list such as ["lines", "boxes"].'),
-  spacing: external_exports.enum(SPACING_VALUES).optional().describe("spacing= on every header that takes it: compact packs the boxes closer, roomy spreads them, normal is the default."),
+  spacing: external_exports.enum(SPACING_VALUES).optional().describe("spacing= on every header that takes it: dense draws smaller boxes with the least room between them, compact packs the boxes closer, roomy spreads them, normal is the default."),
   edges: external_exports.enum(EDGE_SHAPES).optional().describe("edges= on every header that takes it: orthogonal (the default), spline for smooth curves, or straight for slanted lines."),
   fit: external_exports.enum(FIT_VALUES).optional().describe("fit= on every header that takes it: the shape direction=auto lays a picture out for, wide (slides), tall (phones), square, or auto (the default)."),
   tabs: external_exports.enum(GROUP_TAB_STYLES).optional().describe("tabs= on every header that takes it: plate draws a group's name on a raised outlined tab (the default), heading sets it flat into the frame."),
@@ -78260,42 +78693,6 @@ function relativePath(fromDir, target) {
   while (shared < from.length && shared < to.length && from[shared] === to[shared]) shared += 1;
   const parts = [...from.slice(shared).map(() => ".."), ...to.slice(shared)];
   return parts.length === 0 ? "." : parts.join("/");
-}
-
-// ../../packages/diagrams/src/view/fragment.ts
-var FORMAT = "deflate-raw";
-var CHUNK = 32768;
-function toBase64Url(bytes) {
-  let binary = "";
-  for (let start2 = 0; start2 < bytes.length; start2 += CHUNK) binary += String.fromCharCode(...bytes.subarray(start2, start2 + CHUNK));
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
-async function collect(stream) {
-  const parts = [];
-  const reader = stream.getReader();
-  for (let read = await reader.read(); !read.done; read = await reader.read()) parts.push(read.value);
-  return join(parts);
-}
-function join(parts) {
-  const out = new Uint8Array(parts.reduce((sum2, part) => sum2 + part.length, 0));
-  let at3 = 0;
-  for (const part of parts) {
-    out.set(part, at3);
-    at3 += part.length;
-  }
-  return out;
-}
-function streamOf(bytes) {
-  return new ReadableStream({
-    start(controller) {
-      controller.enqueue(bytes);
-      controller.close();
-    }
-  });
-}
-async function encodeViewFragment(source) {
-  const packed = await collect(streamOf(new TextEncoder().encode(source)).pipeThrough(new CompressionStream(FORMAT)));
-  return `${VIEW_LINKS.prefix}${toBase64Url(packed)}`;
 }
 
 // ../../packages/diagrams/src/view/view-url.ts
@@ -78898,7 +79295,7 @@ function measureScene(scene) {
 // ../../packages/diagrams/src/quality/path-points.ts
 var CUBIC_SAMPLES = 8;
 var QUADRATIC_SAMPLES = 3;
-var NUMBER14 = /-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
+var NUMBER15 = /-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
 var COMMAND = /[MmLlHhVvCcSsQqTtAaZz]/;
 function commands(d) {
   const out = [];
@@ -78910,14 +79307,14 @@ function commands(d) {
       at3 += 1;
       continue;
     }
-    NUMBER14.lastIndex = at3;
-    const match = NUMBER14.exec(d);
+    NUMBER15.lastIndex = at3;
+    const match = NUMBER15.exec(d);
     if (match === null || match.index !== at3) {
       at3 += 1;
       continue;
     }
     out[out.length - 1]?.numbers.push(Number(match[0]));
-    at3 = NUMBER14.lastIndex;
+    at3 = NUMBER15.lastIndex;
   }
   return out;
 }
@@ -79263,12 +79660,12 @@ async function validateDiagramSource(source) {
   if (!parsed.ok) {
     return { valid: false, kind: guessKind(source), errors: parsed.error.map(diagnosticToDto), warnings: unknownIcons, summary: null, size: null, ...withNotes2 };
   }
-  const { size, overlayCovers } = await diagramMeasure(parsed.value);
+  const { size, overlayCovers, movedOver } = await diagramMeasure(parsed.value);
   return {
     valid: true,
     kind: parsed.value.kind,
     errors: [],
-    warnings: [...unknownIcons, ...lintDiagram(parsed.value, size, overlayCovers).map(diagnosticToDto)],
+    warnings: [...unknownIcons, ...lintDiagram(parsed.value, size, overlayCovers, movedOver).map(diagnosticToDto)],
     summary: summarizeDiagram(parsed.value),
     size,
     quality: toQualityDto(await assessQuality(parsed.value)),
@@ -79471,7 +79868,7 @@ var EditDiagramResponseSchema = external_exports.object({
 // ../../packages/diagrams/src/schemas/read-diagram.ts
 var ReadDiagramInputSchema = external_exports.object({
   svg: external_exports.string().min(1).max(READ_LIMITS.maxBytes).optional().describe("The text of a Plotwork SVG: the content of an .svg file in the repository. Send this or url, not both."),
-  url: external_exports.string().min(1).max(200).optional().describe("The link of a hosted Plotwork picture, https://cdn.plotwork.dev/d/<22 characters>.svg. Only Plotwork's own picture hosts are fetched. Send this or svg, not both.")
+  url: external_exports.string().min(1).max(VIEW_LINKS.maxLength + 200).optional().describe("The link of a hosted Plotwork picture, https://cdn.plotwork.dev/d/<22 characters>.svg, or a view link (https://app.plotwork.dev/view#v1...), whose source is read from the link itself with nothing fetched. Only Plotwork's own picture hosts are fetched. Send this or svg, not both.")
 }).refine((input2) => input2.svg === void 0 !== (input2.url === void 0), "Send exactly one of svg and url.").meta({ id: "ReadDiagramInput", description: "The text of a Plotwork SVG, or the link of a hosted one." });
 var READ_STATUSES = ["read", "no-source", "damaged", "not-a-picture", "refused", "unreachable"];
 var ValidationSchema = external_exports.object({
@@ -79687,7 +80084,7 @@ var LineOptionSchema = external_exports.object({
 });
 var FlowLookSchema = external_exports.object({
   key: external_exports.string().describe("The option or statement as written, such as spacing or align."),
-  scope: external_exports.enum(["header", "line", "statement"]).describe("header: on the flow header line. line: on an edge. statement: a line of its own."),
+  scope: external_exports.enum(["header", "line", "part", "statement"]).describe("header: on the flow header line. line: on an edge. part: on a node, a group, or an edge. statement: a line of its own."),
   values: external_exports.string().describe("What it takes."),
   meaning: external_exports.string().describe("What it does."),
   example: external_exports.string().describe("One line that parses.")
@@ -83533,8 +83930,8 @@ function fieldType(node3) {
     return `one of ${listed2.join(", ")}${values.length > ENUM_LISTED ? `, and ${values.length - ENUM_LISTED} more` : ""}`;
   }
   if ("const" in schema) return JSON.stringify(schema["const"]);
-  const union2 = schema["anyOf"] ?? schema["oneOf"];
-  if (Array.isArray(union2)) return [...new Set(union2.map(fieldType))].join(" or ");
+  const union3 = schema["anyOf"] ?? schema["oneOf"];
+  if (Array.isArray(union3)) return [...new Set(union3.map(fieldType))].join(" or ");
   const type = schema["type"];
   if (Array.isArray(type)) return type.join(" or ");
   if (type === "array") return `array of ${fieldType(schema["items"])}${bounds(schema)}`;
@@ -95187,9 +95584,9 @@ var Output = class {
   push(value) {
     if (this.length >= this.limit) throw new Malformed("The stream unpacks past the limit.");
     if (this.length === this.bytes.length) {
-      const grown4 = new Uint8Array(Math.min(this.limit, this.bytes.length * 2));
-      grown4.set(this.bytes);
-      this.bytes = grown4;
+      const grown5 = new Uint8Array(Math.min(this.limit, this.bytes.length * 2));
+      grown5.set(this.bytes);
+      this.bytes = grown5;
     }
     this.bytes[this.length] = value;
     this.length += 1;
@@ -103642,7 +104039,7 @@ var getDiagramSyntaxTool = defineTool({
 var readDiagramTool = defineTool({
   name: "read_diagram",
   title: "Read diagram",
-  description: "Read the source of an existing Plotwork SVG so you can edit the diagram. Send the text of an .svg file as svg, or a hosted link (https://cdn.plotwork.dev/d/<22 characters>.svg) as url. Returns the exact source, its kind, the stored diagram id if it was published, and a parse check. Call it first when asked to change a diagram that already exists, then edit the source and call draw_diagram (or edit_diagram); next says how to save or publish it again. A picture carries its source when it was saved with embedSource true, written by sync_markdown, or published without embedSource false; otherwise status is no-source, with the title, outline, and labels to rebuild it from. A text that is not an SVG and a refused or unreachable link come back as data. Only cdn.plotwork.dev and cdn-preview.plotwork.dev are fetched (https, no redirects, 5 seconds, 1 MB); svg reads nothing from the network.",
+  description: "Read the source of an existing Plotwork SVG so you can edit the diagram. Send the text of an .svg file as svg, or a hosted link (https://cdn.plotwork.dev/d/<22 characters>.svg) or a view link (.../view#v1...) as url. Returns the exact source, its kind, the stored diagram id if it was published, and a parse check. Call it first when asked to change a diagram that already exists, then edit the source and call draw_diagram (or edit_diagram); next says how to save or publish it again. A picture carries its source when it was saved with embedSource true, written by sync_markdown, or published without embedSource false; otherwise status is no-source, with the title, outline, and labels to rebuild it from. A text that is not an SVG and a refused or unreachable link come back as data. Only cdn.plotwork.dev and cdn-preview.plotwork.dev are fetched (https, no redirects, 5 seconds, 1 MB); svg reads nothing from the network.",
   callExample: { svg: '<svg xmlns="http://www.w3.org/2000/svg">...</svg>' },
   input: ReadDiagramInputSchema,
   output: ReadDiagramResponseSchema,

@@ -57,7 +57,7 @@ import {
   unknown,
   url,
   useSelfhostIconArt
-} from "./chunks/chunk-6GEIO2ME.mjs";
+} from "./chunks/chunk-OAK37APT.mjs";
 import "./chunks/chunk-42BVPR2M.mjs";
 
 // ../../node_modules/.pnpm/@hono+node-server@2.1.3_hono@4.13.12/node_modules/@hono/node-server/dist/constants-BLSFu_RU.mjs
@@ -20326,7 +20326,7 @@ var MARK_ICON = {
 // package.json
 var package_default = {
   name: "@buun/selfhost",
-  version: "0.9.1",
+  version: "0.10.0-beta.1",
   private: true,
   description: "The self-hosted Plotwork engine: MCP over Streamable HTTP and a stateless REST surface in one Node server and container image. No accounts, no hosting, no network.",
   type: "module",
@@ -20371,7 +20371,7 @@ var SERVER_INSTRUCTIONS = [
   ...AUTO_ICON_INSTRUCTIONS.slice(0, 2),
   "Use map_icons to choose icons for many names at once, and never invent an icon. To move Mermaid to Plotwork, call convert_mermaid, or sync_markdown with convertMermaid true for a whole Markdown file.",
   `Choose node types and tones for meaning; colors come from the colour theme, theme=<name> on the header (${COLOR_THEMES.join(", ")}), and cannot be set one by one. This server cannot publish a diagram or make a link to one.`,
-  "Read quality in each answer: its hints name the option to change, such as direction=down or spacing=compact. On a flow header spacing=compact packs the boxes for a dense page and spacing=roomy spreads them for a slide."
+  "Read quality in each answer: its hints name the option to change, such as direction=down or spacing=compact. On a flow header spacing=compact packs the boxes for a dense page, spacing=dense also makes each box smaller so a wide architecture fits a document page, and spacing=roomy spreads them for a slide. When a person asks for a box, group, line, or the legend to sit somewhere else, write move=dx,dy on it (px right and down, a minus for left or up) or legendmove=dx,dy on the header; the source keeps it and every later drawing honours it."
 ].join(" ");
 var CORE_SERVER_INSTRUCTIONS = `${CORE_INSTRUCTIONS} This server makes no network request and cannot publish a diagram or make a link to one.`;
 var READ_DIAGRAM_DESCRIPTION = "Read the source of an existing Plotwork SVG so you can edit the diagram. Send the text of an .svg file as svg. Returns the exact source, its kind, and a parse check. Call it first when asked to change a diagram that already exists, then edit the source and call draw_diagram (or edit_diagram). Only a picture saved with embedSource true (or by sync_markdown) carries its source; otherwise status is no-source, with the title, outline, and labels to rebuild it from. " + NO_LINKS_MESSAGE;
