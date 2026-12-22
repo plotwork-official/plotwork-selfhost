@@ -57,7 +57,7 @@ import {
   unknown,
   url,
   useSelfhostIconArt
-} from "./chunks/chunk-U7TDM2CY.mjs";
+} from "./chunks/chunk-QGICS4JQ.mjs";
 import "./chunks/chunk-42BVPR2M.mjs";
 
 // ../../node_modules/.pnpm/@hono+node-server@2.1.12_hono@4.13.27/node_modules/@hono/node-server/dist/constants-BLSFu_RU.mjs
@@ -20463,7 +20463,7 @@ var MARK_ICON = {
 // package.json
 var package_default = {
   name: "@buun/selfhost",
-  version: "0.10.1-beta.1",
+  version: "0.10.1",
   private: true,
   description: "The self-hosted Plotwork engine: MCP over Streamable HTTP and a stateless REST surface in one Node server and container image. No accounts, no hosting, no network.",
   type: "module",
